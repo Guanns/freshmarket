@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../cart/data/cart_service.dart';
+import '../../../wishlist/data/wishlist_service.dart';
+import '../../../wishlist/presentation/widgets/wishlist_button.dart';
 import '../../data/models/produk_model.dart';
 import '../../data/models/ulasan_model.dart';
 import '../../data/repositories/ulasan_repository.dart';
@@ -184,55 +186,36 @@ class _ProductDetailSheetState extends State<_ProductDetailSheet> {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                produk.kategori,
-                style: GoogleFonts.poppins(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppTheme.primaryDarkColor,
-                ),
-              ),
-              if (reviewCount > 0)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.star_rounded,
-                      size: 16,
-                      color: AppTheme.accentColor,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${avgRating.toStringAsFixed(1)} ($reviewCount ulasan)',
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppTheme.textPrimaryColor,
-                      ),
-                    ),
-                  ],
-                )
-              else
-                Text(
-                  'Belum ada ulasan',
-                  style: GoogleFonts.poppins(
-                    fontSize: 11,
-                    color: AppTheme.textLightColor,
-                  ),
-                ),
-            ],
+          Text(
+            produk.kategori,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.primaryDarkColor,
+            ),
           ),
           const SizedBox(height: 4),
-          Text(
-            produk.nama,
-            style: GoogleFonts.poppins(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: AppTheme.textPrimaryColor,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  produk.nama,
+                  style: GoogleFonts.poppins(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textPrimaryColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              WishlistButton(
+                idProduk: produk.idProduk,
+                iconSize: 24,
+                showBackground: false,
+                messenger: widget.parentMessenger,
+              ),
+            ],
           ),
           const SizedBox(height: 6),
           Row(
@@ -246,13 +229,48 @@ class _ProductDetailSheetState extends State<_ProductDetailSheet> {
                   color: AppTheme.primaryColor,
                 ),
               ),
-              Text(
-                'Stok: ${produk.stok}',
-                style: GoogleFonts.poppins(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: AppTheme.textSecondaryColor,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ListenableBuilder(
+                    listenable: WishlistService.instance,
+                    builder: (context, _) {
+                      final favCount = WishlistService.instance
+                          .displayFavoriteCount(produk);
+                      if (favCount <= 0) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.favorite_rounded,
+                              size: 14,
+                              color: Color(0xFFF43F5E),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '$favCount favorit',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                                color: AppTheme.textSecondaryColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  Text(
+                    'Stok: ${produk.stok}',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppTheme.textSecondaryColor,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -355,23 +373,59 @@ class _ProductDetailSheetState extends State<_ProductDetailSheet> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Ulasan Pembeli',
-                style: GoogleFonts.poppins(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimaryColor,
+              Expanded(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Ulasan Pembeli',
+                      style: GoogleFonts.poppins(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.textPrimaryColor,
+                      ),
+                    ),
+                    if (reviewCount > 0)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 16,
+                            color: AppTheme.accentColor,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${avgRating.toStringAsFixed(1)} ($reviewCount ulasan)',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textPrimaryColor,
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      Text(
+                        'Belum ada ulasan',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          color: AppTheme.textLightColor,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               if (!_isLoadingReviews &&
-                  (_myReview != null || _eligibleOrderId != null))
-                OutlinedButton.icon(
+                  (_myReview != null || _eligibleOrderId != null)) ...[
+                const SizedBox(width: 12),
+                TextButton.icon(
                   onPressed: _openReviewModal,
                   icon: Icon(
                     _myReview != null
                         ? Icons.edit_outlined
                         : Icons.rate_review_outlined,
-                    size: 16,
+                    size: 15,
                     color: AppTheme.primaryDarkColor,
                   ),
                   label: Text(
@@ -382,19 +436,14 @@ class _ProductDetailSheetState extends State<_ProductDetailSheet> {
                       color: AppTheme.primaryDarkColor,
                     ),
                   ),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppTheme.primaryColor),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
+                  style: TextButton.styleFrom(
+                    overlayColor: Colors.transparent,
+                    padding: EdgeInsets.zero,
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 12),

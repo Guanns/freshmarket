@@ -1,17 +1,23 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/staff_top_header.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../auth/data/services/auth_service.dart';
 import '../../../catalog/data/models/produk_model.dart';
 import '../../../catalog/data/repositories/produk_repository.dart';
+import '../../../kasir/data/models/rekap_harian_model.dart';
+import '../../../kasir/data/repositories/rekap_harian_repository.dart';
 import '../../../main/presentation/pages/main_layout.dart';
 import '../../../profile/data/models/user_model.dart';
 import '../../../profile/data/repositories/user_repository.dart';
 import '../../../promo/data/models/voucher_model.dart';
 import '../../../promo/data/repositories/voucher_repository.dart';
+import '../widgets/admin_income_chart.dart';
+import '../widgets/admin_rekap_section.dart';
 import '../widgets/produk_form_sheet.dart';
 import '../widgets/staff_form_sheet.dart';
 import '../widgets/voucher_form_sheet.dart';
@@ -24,24 +30,30 @@ class AdminLayout extends StatefulWidget {
   State<AdminLayout> createState() => _AdminLayoutState();
 }
 
-class _AdminLayoutState extends State<AdminLayout> {
+class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
   final AuthService _authService = AuthService();
   final ProdukRepository _produkRepository = ProdukRepository();
   final VoucherRepository _voucherRepository = VoucherRepository();
   final UserRepository _userRepository = UserRepository();
+  final RekapHarianRepository _rekapRepository = RekapHarianRepository();
+
+  StreamSubscription<List<RekapHarianModel>>? _rekapSubscription;
 
   int _currentIndex = 0;
   bool _isLoading = true;
+  bool _isLoadingRekap = true;
   bool _isSigningOut = false;
   bool _isDeletingProduct = false;
   bool _isDeletingVoucher = false;
   bool _isUpdatingStaff = false;
   String? _errorMessage;
+  String? _rekapErrorMessage;
 
   UserModel? _adminProfile;
   List<ProdukModel> _products = const [];
   List<VoucherModel> _vouchers = const [];
   List<UserModel> _staffAccounts = const [];
+  List<RekapHarianModel> _rekapList = const [];
 
   static const List<String> _tabTitles = [
     'Ringkasan Admin',
@@ -51,10 +63,108 @@ class _AdminLayoutState extends State<AdminLayout> {
     'Kelola Ulasan',
   ];
 
+  static const List<IconData> _tabIcons = [
+    Icons.dashboard_rounded,
+    Icons.inventory_2_rounded,
+    Icons.local_offer_rounded,
+    Icons.manage_accounts_rounded,
+    Icons.rate_review_rounded,
+  ];
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _subscribeRekapStream();
     _loadDashboardData();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _rekapSubscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshRekapList();
+    }
+  }
+
+  void _subscribeRekapStream() {
+    _rekapSubscription?.cancel();
+    _rekapSubscription = _rekapRepository.streamAllRekap().listen(
+      (items) {
+        if (!mounted) return;
+        setState(() {
+          _rekapList = items;
+          _isLoadingRekap = false;
+          _rekapErrorMessage = null;
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _rekapErrorMessage = AppFormatters.mapErrorMessage(
+            error,
+            fallback: 'Gagal menyinkronkan rekap harian kasir.',
+          );
+          _isLoadingRekap = false;
+        });
+      },
+    );
+  }
+
+  Future<void> _refreshRekapList() async {
+    try {
+      final items = await _rekapRepository.fetchAllRekap();
+      if (!mounted) return;
+      setState(() {
+        _rekapList = items;
+        _isLoadingRekap = false;
+        _rekapErrorMessage = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _rekapErrorMessage = AppFormatters.mapErrorMessage(
+          e,
+          fallback: 'Gagal memuat rekap harian kasir.',
+        );
+        _isLoadingRekap = false;
+      });
+    }
+  }
+
+  Future<void> _markRekapAsRead(RekapHarianModel rekap) async {
+    final adminId = _currentUserId;
+    if (adminId == null) {
+      _showSnackBar('Sesi admin tidak ditemukan.', isError: true);
+      return;
+    }
+
+    try {
+      await _rekapRepository.markAsRead(
+        idRekap: rekap.idRekap,
+        adminUserId: adminId,
+      );
+      await _refreshRekapList();
+      if (!mounted) return;
+      _showSnackBar(
+        'Rekap ${rekap.namaKasir} (${AppFormatters.formatDate(rekap.tanggal)}) ditandai sudah dibaca.',
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnackBar(
+        AppFormatters.mapErrorMessage(
+          e,
+          fallback: 'Gagal menandai rekap sudah dibaca.',
+        ),
+        isError: true,
+      );
+    }
   }
 
   Future<void> _loadDashboardData() async {
@@ -79,6 +189,7 @@ class _AdminLayoutState extends State<AdminLayout> {
         _staffAccounts = results[3] as List<UserModel>;
         _isLoading = false;
       });
+      await _refreshRekapList();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -396,60 +507,14 @@ class _AdminLayoutState extends State<AdminLayout> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: false,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _tabTitles[_currentIndex],
-              style: GoogleFonts.poppins(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textPrimaryColor,
-              ),
-            ),
-            Text(
-              '$_adminName ($_adminEmail)',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.poppins(
-                fontSize: 11,
-                color: AppTheme.textSecondaryColor,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: _isSigningOut ? null : _handleSignOut,
-            icon: _isSigningOut
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Color(0xFFEF4444),
-                    ),
-                  )
-                : const Icon(
-                    Icons.logout_rounded,
-                    size: 18,
-                    color: Color(0xFFEF4444),
-                  ),
-            label: Text(
-              'Keluar',
-              style: GoogleFonts.poppins(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: const Color(0xFFEF4444),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
+      appBar: StaffTopHeader(
+        title: _tabTitles[_currentIndex],
+        icon: _tabIcons[_currentIndex],
+        roleLabel: 'Admin',
+        userName: _adminName,
+        userEmail: _adminEmail,
+        isSigningOut: _isSigningOut,
+        onSignOut: _handleSignOut,
       ),
       body: _isLoading
           ? const LoadingStateView(message: 'Memuat data admin...')
@@ -483,7 +548,12 @@ class _AdminLayoutState extends State<AdminLayout> {
         ),
         child: BottomNavigationBar(
           currentIndex: _currentIndex,
-          onTap: (index) => setState(() => _currentIndex = index),
+          onTap: (index) {
+            setState(() => _currentIndex = index);
+            if (index == 0) {
+              _refreshRekapList();
+            }
+          },
           backgroundColor: Colors.white,
           selectedItemColor: AppTheme.primaryColor,
           unselectedItemColor: AppTheme.textLightColor,
@@ -577,104 +647,6 @@ class _AdminLayoutState extends State<AdminLayout> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20),
         children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Akun Administrator',
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppTheme.primaryDarkColor,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _adminName,
-                  style: GoogleFonts.poppins(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textPrimaryColor,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  _adminEmail,
-                  style: GoogleFonts.poppins(
-                    fontSize: 13,
-                    color: AppTheme.textSecondaryColor,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                if (_currentUserId != null) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    height: 46,
-                    child: OutlinedButton.icon(
-                      onPressed: () => _openChangePasswordDialog(
-                        targetUserId: _currentUserId!,
-                        displayName: _adminName,
-                      ),
-                      icon: const Icon(
-                        Icons.lock_reset_rounded,
-                        size: 18,
-                        color: AppTheme.primaryDarkColor,
-                      ),
-                      label: Text(
-                        'Ubah Kata Sandi',
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
-                          color: AppTheme.primaryDarkColor,
-                        ),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: Color(0xFFE5E7EB)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                SizedBox(
-                  width: double.infinity,
-                  height: 46,
-                  child: OutlinedButton.icon(
-                    onPressed: _isSigningOut ? null : _handleSignOut,
-                    icon: const Icon(
-                      Icons.logout_rounded,
-                      size: 18,
-                      color: Color(0xFFEF4444),
-                    ),
-                    label: Text(
-                      'Keluar',
-                      style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: const Color(0xFFEF4444),
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: Color(0xFFFCA5A5)),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
           Row(
             children: [
               Expanded(
@@ -693,6 +665,19 @@ class _AdminLayoutState extends State<AdminLayout> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 16),
+          AdminIncomeChart(
+            rekapList: _rekapList,
+            isLoading: _isLoadingRekap,
+          ),
+          const SizedBox(height: 20),
+          AdminRekapSection(
+            rekapList: _rekapList,
+            isLoading: _isLoadingRekap,
+            errorMessage: _rekapErrorMessage,
+            onRetry: _refreshRekapList,
+            onMarkAsRead: _markRekapAsRead,
           ),
         ],
       ),
@@ -828,10 +813,8 @@ class _AdminLayoutState extends State<AdminLayout> {
                               ),
                             ),
                             style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
+                              overlayColor: Colors.transparent,
+                              padding: EdgeInsets.zero,
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
@@ -855,10 +838,8 @@ class _AdminLayoutState extends State<AdminLayout> {
                               ),
                             ),
                             style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
+                              overlayColor: Colors.transparent,
+                              padding: EdgeInsets.zero,
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
@@ -1136,9 +1117,13 @@ class _AdminLayoutState extends State<AdminLayout> {
                             ),
                             style: TextButton.styleFrom(
                               foregroundColor: AppTheme.primaryDarkColor,
+                              overlayColor: Colors.transparent,
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
                           ),
-                          const SizedBox(width: 4),
+                          const SizedBox(width: 12),
                           TextButton.icon(
                             onPressed: _isDeletingVoucher
                                 ? null
@@ -1156,6 +1141,10 @@ class _AdminLayoutState extends State<AdminLayout> {
                             ),
                             style: TextButton.styleFrom(
                               foregroundColor: const Color(0xFFEF4444),
+                              overlayColor: Colors.transparent,
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
                           ),
                         ],
@@ -1291,10 +1280,8 @@ class _AdminLayoutState extends State<AdminLayout> {
                               ),
                             ),
                             style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
+                              overlayColor: Colors.transparent,
+                              padding: EdgeInsets.zero,
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
@@ -1321,9 +1308,13 @@ class _AdminLayoutState extends State<AdminLayout> {
                               ),
                             ),
                             style: TextButton.styleFrom(
+                              overlayColor: Colors.transparent,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
+                                horizontal: 14,
+                                vertical: 8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
                               ),
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1356,8 +1347,11 @@ class _AdminLayoutState extends State<AdminLayout> {
                               ),
                               style: TextButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 4,
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,

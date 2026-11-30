@@ -12,6 +12,7 @@ class ProdukModel {
   final String satuan;
   final double ratingRataRata;
   final int jumlahUlasan;
+  final int jumlahFavorit;
 
   const ProdukModel({
     required this.idProduk,
@@ -27,6 +28,7 @@ class ProdukModel {
     this.satuan = 'kg',
     this.ratingRataRata = 0.0,
     this.jumlahUlasan = 0,
+    this.jumlahFavorit = 0,
   });
 
   bool get isAvailable => status == 'tersedia' && stok > 0;
@@ -49,6 +51,7 @@ class ProdukModel {
       satuan: (rawSatuan != null && rawSatuan.isNotEmpty) ? rawSatuan : 'kg',
       ratingRataRata: (json['rating_rata_rata'] as num?)?.toDouble() ?? 0.0,
       jumlahUlasan: (json['jumlah_ulasan'] as num?)?.toInt() ?? 0,
+      jumlahFavorit: (json['jumlah_favorit'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -67,6 +70,7 @@ class ProdukModel {
       'satuan': satuan,
       'rating_rata_rata': ratingRataRata,
       'jumlah_ulasan': jumlahUlasan,
+      'jumlah_favorit': jumlahFavorit,
     };
   }
 }

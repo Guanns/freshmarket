@@ -374,9 +374,13 @@ class _AlamatListPageState extends State<AlamatListPage> {
                 ),
                 style: TextButton.styleFrom(
                   foregroundColor: AppTheme.textPrimaryColor,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  overlayColor: Colors.transparent,
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
               ),
+              const SizedBox(width: 12),
               TextButton.icon(
                 onPressed: _isMutating ? null : () => _confirmDelete(address),
                 icon: const Icon(Icons.delete_outline, size: 16),
@@ -389,7 +393,10 @@ class _AlamatListPageState extends State<AlamatListPage> {
                 ),
                 style: TextButton.styleFrom(
                   foregroundColor: const Color(0xFFEF4444),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  overlayColor: Colors.transparent,
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
               ),
             ],

@@ -513,10 +513,10 @@ class _OrderCard extends StatelessWidget {
                       ],
                     ),
                     if (isCompleted && detail.idProduk != null) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       Align(
                         alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
+                        child: TextButton.icon(
                           onPressed: isBusy
                               ? null
                               : () => onReviewProduct(detail, existingReview),
@@ -537,17 +537,9 @@ class _OrderCard extends StatelessWidget {
                               color: AppTheme.primaryDarkColor,
                             ),
                           ),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(
-                              color: AppTheme.primaryColor,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
+                          style: TextButton.styleFrom(
+                            overlayColor: Colors.transparent,
+                            padding: EdgeInsets.zero,
                             minimumSize: Size.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                           ),
@@ -706,10 +698,8 @@ class _OrderCard extends StatelessWidget {
                   ),
                 ),
                 style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
+                  overlayColor: Colors.transparent,
+                  padding: EdgeInsets.zero,
                   minimumSize: Size.zero,
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),

@@ -248,7 +248,8 @@ class _VoucherCard extends StatelessWidget {
                   onPressed: onCopy,
                   style: TextButton.styleFrom(
                     foregroundColor: AppTheme.primaryColor,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    overlayColor: Colors.transparent,
+                    padding: EdgeInsets.zero,
                     minimumSize: Size.zero,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),

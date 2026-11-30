@@ -54,6 +54,7 @@ void main() {
         'satuan': 'kg',
         'rating_rata_rata': 4.8,
         'jumlah_ulasan': 12,
+        'jumlah_favorit': 7,
       };
 
       final produk = ProdukModel.fromJson(json);
@@ -65,6 +66,7 @@ void main() {
       expect(produk.satuan, 'kg');
       expect(produk.ratingRataRata, 4.8);
       expect(produk.jumlahUlasan, 12);
+      expect(produk.jumlahFavorit, 7);
       expect(produk.toJson(), json);
 
       final critical = ProdukModel.fromJson({

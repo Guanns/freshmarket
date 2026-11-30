@@ -20,7 +20,9 @@ class ProdukRepository {
 
   static const String _columns =
       'id_produk, nama, kategori, harga, stok, gambar, status, deskripsi, '
-      'sku, stok_minimum, satuan, rating_rata_rata, jumlah_ulasan';
+      'sku, stok_minimum, satuan, rating_rata_rata, jumlah_ulasan, jumlah_favorit';
+
+  static const String columns = _columns;
 
   static void validateProductInput({
     required String nama,

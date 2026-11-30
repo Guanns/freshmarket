@@ -6,6 +6,14 @@ macos/
 linux/
 windows/
 
+# Folder build, cache, & test
+build/
+.dart_tool/
+test/
+
+# Folder konfigurasi AI agents
+.agents/
+
 # File lock, metadata, & generated
 pubspec.lock
 .metadata
@@ -14,11 +22,12 @@ pubspec.lock
 **/*.freezed.dart
 lib/generated/
 
-# File konfigurasi & output Repomix sendiri
+# File konfigurasi, output Repomix, & dump kode sementara
 repomix.config.json
 .repomixignore
 repomix-output.xml
 repomix-output.txt
+kode_lib.txt
 
-# (Opsional) Hapus tanda # di bawah jika tidak mau ikutkan folder test
-# test/
+# (Opsional) Hapus tanda # di bawah jika folder assets berisi file teks/JSON besar
+# assets/

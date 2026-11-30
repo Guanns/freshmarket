@@ -301,6 +301,12 @@ class _PaymentPageState extends State<PaymentPage> {
               ),
               TextButton.icon(
                 onPressed: () => _copyCode(accountNumber),
+                style: TextButton.styleFrom(
+                  overlayColor: Colors.transparent,
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
                 icon: const Icon(
                   Icons.copy_rounded,
                   size: 16,

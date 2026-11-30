@@ -5,6 +5,9 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../cart/data/cart_service.dart';
 import '../../../cart/presentation/pages/cart_page.dart';
+import '../../../wishlist/data/wishlist_service.dart';
+import '../../../wishlist/presentation/pages/wishlist_page.dart';
+import '../../../wishlist/presentation/widgets/wishlist_button.dart';
 import '../../data/models/produk_model.dart';
 import '../../data/repositories/produk_repository.dart';
 import '../widgets/product_detail_sheet.dart';
@@ -30,6 +33,7 @@ class _CatalogPageState extends State<CatalogPage> {
   void initState() {
     super.initState();
     ProdukRepository.productsVersion.addListener(_onProductsVersionChanged);
+    WishlistService.instance.ensureLoaded();
     _loadProducts();
   }
 
@@ -55,6 +59,7 @@ class _CatalogPageState extends State<CatalogPage> {
     try {
       final items = await _produkRepository.fetchAvailableProducts();
       if (!mounted) return;
+      WishlistService.instance.clearCountDeltas();
       setState(() {
         _products = items;
         _isLoading = false;
@@ -115,6 +120,57 @@ class _CatalogPageState extends State<CatalogPage> {
           ),
         ),
         actions: [
+          ListenableBuilder(
+            listenable: WishlistService.instance,
+            builder: (context, _) {
+              final favCount = WishlistService.instance.count;
+              return IconButton(
+                tooltip: 'Produk Favorit',
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const WishlistPage(),
+                    ),
+                  );
+                },
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const Icon(
+                      Icons.favorite_border_rounded,
+                      color: AppTheme.textPrimaryColor,
+                    ),
+                    if (favCount > 0)
+                      Positioned(
+                        right: -6,
+                        top: -6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF43F5E),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          constraints: const BoxConstraints(minWidth: 16),
+                          child: Text(
+                            favCount > 99 ? '99+' : '$favCount',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.poppins(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
           ListenableBuilder(
             listenable: CartService.instance,
             builder: (context, _) {
@@ -391,9 +447,19 @@ class _ProductCard extends StatelessWidget {
                   borderRadius: const BorderRadius.vertical(
                     top: Radius.circular(17),
                   ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: ProductImage(imageUrl: produk.gambar),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ProductImage(imageUrl: produk.gambar),
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: WishlistButton(
+                          idProduk: produk.idProduk,
+                          iconSize: 18,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -460,12 +526,44 @@ class _ProductCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      'Stok: ${produk.stok}',
-                      style: GoogleFonts.poppins(
-                        fontSize: 11,
-                        color: AppTheme.textSecondaryColor,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Stok: ${produk.stok}',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            color: AppTheme.textSecondaryColor,
+                          ),
+                        ),
+                        ListenableBuilder(
+                          listenable: WishlistService.instance,
+                          builder: (context, _) {
+                            final favCount = WishlistService.instance
+                                .displayFavoriteCount(produk);
+                            if (favCount <= 0) return const SizedBox.shrink();
+                            return Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.favorite_rounded,
+                                  size: 12,
+                                  color: Color(0xFFF43F5E),
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '$favCount',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textSecondaryColor,
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ],
                 ),

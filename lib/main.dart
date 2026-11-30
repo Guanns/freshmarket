@@ -7,10 +7,12 @@ import 'core/widgets/state_views.dart';
 import 'features/auth/data/services/auth_service.dart';
 import 'features/auth/presentation/role_router.dart';
 import 'features/main/presentation/pages/main_layout.dart';
+import 'features/wishlist/data/wishlist_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SupabaseService.init();
+  WishlistService.instance.bindAuthState();
   runApp(const MyApp());
 }
 

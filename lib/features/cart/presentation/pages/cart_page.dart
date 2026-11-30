@@ -1513,6 +1513,12 @@ class _CartPageState extends State<CartPage> {
                                         _voucherController.clear();
                                       });
                                     },
+                              style: TextButton.styleFrom(
+                                overlayColor: Colors.transparent,
+                                padding: EdgeInsets.zero,
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
                               child: Text(
                                 'Hapus',
                                 style: GoogleFonts.poppins(

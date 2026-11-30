@@ -7,6 +7,8 @@ import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../../auth/presentation/pages/login_page.dart';
 import '../../../main/presentation/pages/main_layout.dart';
+import '../../../wishlist/data/wishlist_service.dart';
+import '../../../wishlist/presentation/pages/wishlist_page.dart';
 import '../../data/models/alamat_user_model.dart';
 import '../../data/models/user_model.dart';
 import '../../data/repositories/alamat_user_repository.dart';
@@ -71,6 +73,8 @@ class _ProfilePageState extends State<ProfilePage> {
       _isLoading = true;
       _errorMessage = null;
     });
+
+    WishlistService.instance.ensureLoaded();
 
     try {
       final fetched = await _userRepository.fetchCurrentProfile();
@@ -280,6 +284,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
     try {
       await SupabaseService.client.auth.signOut();
+      WishlistService.instance.clear();
       if (!mounted) return;
 
       Navigator.of(context).pushAndRemoveUntil(
@@ -519,6 +524,11 @@ class _ProfilePageState extends State<ProfilePage> {
 
           const SizedBox(height: 16),
 
+          // Favorit / Wishlist Card
+          _buildWishlistCard(),
+
+          const SizedBox(height: 16),
+
           // Alamat Pengiriman Card
           _buildAlamatCard(),
 
@@ -563,6 +573,103 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildWishlistCard() {
+    return ListenableBuilder(
+      listenable: WishlistService.instance,
+      builder: (context, _) {
+        final favCount = WishlistService.instance.count;
+        return Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const WishlistPage()),
+              );
+            },
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFFE5E7EB)),
+              ),
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF1F2),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.favorite_rounded,
+                      color: Color(0xFFF43F5E),
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Favorit / Wishlist',
+                          style: GoogleFonts.poppins(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.textPrimaryColor,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          favCount > 0
+                              ? '$favCount produk tersimpan'
+                              : 'Belum ada produk favorit',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            color: AppTheme.textSecondaryColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (favCount > 0)
+                    Container(
+                      margin: const EdgeInsets.only(right: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF1F2),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '$favCount',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: const Color(0xFFF43F5E),
+                        ),
+                      ),
+                    ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppTheme.textLightColor,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
