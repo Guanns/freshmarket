@@ -1,0 +1,24 @@
+# Folder platform (tidak perlu jika fokus ke kode Dart/Flutter)
+android/
+ios/
+web/
+macos/
+linux/
+windows/
+
+# File lock, metadata, & generated
+pubspec.lock
+.metadata
+.flutter-plugins-dependencies
+**/*.g.dart
+**/*.freezed.dart
+lib/generated/
+
+# File konfigurasi & output Repomix sendiri
+repomix.config.json
+.repomixignore
+repomix-output.xml
+repomix-output.txt
+
+# (Opsional) Hapus tanda # di bawah jika tidak mau ikutkan folder test
+# test/
