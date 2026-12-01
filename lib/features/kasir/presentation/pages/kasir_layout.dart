@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
@@ -23,15 +24,18 @@ class KasirLayout extends StatefulWidget {
   State<KasirLayout> createState() => _KasirLayoutState();
 }
 
-class _KasirLayoutState extends State<KasirLayout> {
+class _KasirLayoutState extends State<KasirLayout> with WidgetsBindingObserver {
   final AuthService _authService = AuthService();
   final PesananRepository _pesananRepository = PesananRepository();
   final RekapHarianRepository _rekapRepository = RekapHarianRepository();
   final TextEditingController _rekapNoteController = TextEditingController();
   final TextEditingController _trackingSearchController = TextEditingController();
 
+  RealtimeChannel? _pesananChannel;
+
   int _currentIndex = 0;
   bool _isLoading = true;
+  bool _isSilentRefreshing = false;
   bool _isUpdatingOrder = false;
   bool _isSigningOut = false;
   bool _isLoadingRekap = false;
@@ -64,17 +68,64 @@ class _KasirLayoutState extends State<KasirLayout> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _subscribePesananRealtime();
     _loadKasirData();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (_pesananChannel != null) {
+      SupabaseService.client.removeChannel(_pesananChannel!);
+      _pesananChannel = null;
+    }
     _rekapNoteController.dispose();
     _trackingSearchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadKasirData() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadKasirData(silent: true);
+    }
+  }
+
+  void _subscribePesananRealtime() {
+    _pesananChannel = SupabaseService.client
+        .channel('kasir-pesanan-realtime')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'pesanan',
+          callback: (_) {
+            if (mounted) {
+              _loadKasirData(silent: true);
+            }
+          },
+        )
+        .subscribe();
+  }
+
+  Future<void> _loadKasirData({bool silent = false}) async {
+    if (silent) {
+      if (_isLoading || _isSilentRefreshing) return;
+      _isSilentRefreshing = true;
+      try {
+        final orders = await _pesananRepository.fetchAllOrders();
+        if (!mounted) return;
+        setState(() {
+          _orders = orders;
+        });
+      } catch (_) {
+        // Keep existing data intact on silent refresh failure.
+      } finally {
+        _isSilentRefreshing = false;
+      }
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -458,6 +509,14 @@ class _KasirLayoutState extends State<KasirLayout> {
 
   @override
   Widget build(BuildContext context) {
+    final incomingCount = _orders
+        .where(
+          (o) =>
+              o.statusPesanan.trim().toLowerCase() == 'pending' &&
+              o.statusPembayaran.trim().toLowerCase() == 'lunas',
+        )
+        .length;
+
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
       appBar: StaffTopHeader(
@@ -512,7 +571,12 @@ class _KasirLayoutState extends State<KasirLayout> {
         ),
         child: BottomNavigationBar(
           currentIndex: _currentIndex,
-          onTap: (index) => setState(() => _currentIndex = index),
+          onTap: (index) {
+            setState(() => _currentIndex = index);
+            if (index == 0) {
+              _loadKasirData(silent: true);
+            }
+          },
           backgroundColor: Colors.white,
           selectedItemColor: AppTheme.primaryColor,
           unselectedItemColor: AppTheme.textLightColor,
@@ -526,18 +590,24 @@ class _KasirLayoutState extends State<KasirLayout> {
           ),
           elevation: 0,
           type: BottomNavigationBarType.fixed,
-          items: const [
+          items: [
             BottomNavigationBarItem(
-              icon: Icon(Icons.receipt_long_outlined),
-              activeIcon: Icon(Icons.receipt_long_rounded),
+              icon: _buildIncomingNavIcon(
+                icon: Icons.receipt_long_outlined,
+                count: incomingCount,
+              ),
+              activeIcon: _buildIncomingNavIcon(
+                icon: Icons.receipt_long_rounded,
+                count: incomingCount,
+              ),
               label: 'Pesanan Masuk',
             ),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
               icon: Icon(Icons.local_shipping_outlined),
               activeIcon: Icon(Icons.local_shipping_rounded),
               label: 'Tracking',
             ),
-            BottomNavigationBarItem(
+            const BottomNavigationBarItem(
               icon: Icon(Icons.summarize_outlined),
               activeIcon: Icon(Icons.summarize_rounded),
               label: 'Rekap',
@@ -545,6 +615,45 @@ class _KasirLayoutState extends State<KasirLayout> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildIncomingNavIcon({
+    required IconData icon,
+    required int count,
+  }) {
+    if (count <= 0) {
+      return Icon(icon);
+    }
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(icon),
+        Positioned(
+          right: -9,
+          top: -5,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEF4444),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              count > 99 ? '99+' : '$count',
+              style: GoogleFonts.poppins(
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                height: 1.1,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

@@ -5,7 +5,9 @@ import '../../../../core/services/supabase_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/state_views.dart';
+import '../../../auth/data/repositories/recovery_pin_repository.dart';
 import '../../../auth/presentation/pages/login_page.dart';
+import '../../../auth/presentation/widgets/recovery_pin_sheet.dart';
 import '../../../main/presentation/pages/main_layout.dart';
 import '../../../wishlist/data/wishlist_service.dart';
 import '../../../wishlist/presentation/pages/wishlist_page.dart';
@@ -25,10 +27,12 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final UserRepository _userRepository = UserRepository();
   final AlamatUserRepository _alamatRepository = AlamatUserRepository();
+  final RecoveryPinRepository _recoveryPinRepository = RecoveryPinRepository();
 
   bool _isLoading = true;
   bool _isSigningOut = false;
   bool _isUpdatingName = false;
+  bool _hasRecoveryPin = false;
   UserModel? _profile;
   List<AlamatUserModel> _addresses = const [];
   String? _errorMessage;
@@ -62,6 +66,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
+        _hasRecoveryPin = false;
         _profile = null;
         _addresses = const [];
         _errorMessage = null;
@@ -84,10 +89,15 @@ class _ProfilePageState extends State<ProfilePage> {
       } catch (_) {
         addresses = const [];
       }
+      var hasRecoveryPin = _hasRecoveryPin;
+      try {
+        hasRecoveryPin = await _recoveryPinRepository.hasRecoveryPin();
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _profile = fetched ?? _buildFallbackProfile();
         _addresses = addresses;
+        _hasRecoveryPin = hasRecoveryPin;
         _isLoading = false;
       });
     } catch (e) {
@@ -101,6 +111,49 @@ class _ProfilePageState extends State<ProfilePage> {
         _isLoading = false;
       });
     }
+  }
+
+  Future<void> _reloadRecoveryPinStatus({bool? fallbackValue}) async {
+    try {
+      final hasPin = await _recoveryPinRepository.hasRecoveryPin();
+      if (!mounted) return;
+      setState(() {
+        _hasRecoveryPin = hasPin;
+      });
+    } catch (_) {
+      if (!mounted || fallbackValue == null) return;
+      setState(() {
+        _hasRecoveryPin = fallbackValue;
+      });
+    }
+  }
+
+  Future<void> _openRecoveryPinSheet() async {
+    final wasExisting = _hasRecoveryPin;
+    final saved = await showRecoveryPinSheet(
+      context,
+      hasExistingPin: wasExisting,
+    );
+    if (saved != true || !mounted) return;
+
+    await _reloadRecoveryPinStatus(fallbackValue: true);
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          wasExisting
+              ? 'PIN Pemulihan berhasil diperbarui.'
+              : 'PIN Pemulihan berhasil disimpan.',
+          style: GoogleFonts.poppins(color: Colors.white),
+        ),
+        backgroundColor: const Color(0xFF22C55E),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
   }
 
   Future<void> _reloadAddresses() async {
@@ -529,6 +582,11 @@ class _ProfilePageState extends State<ProfilePage> {
 
           const SizedBox(height: 16),
 
+          // PIN Pemulihan Card
+          _buildRecoveryPinCard(),
+
+          const SizedBox(height: 16),
+
           // Alamat Pengiriman Card
           _buildAlamatCard(),
 
@@ -670,6 +728,102 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildRecoveryPinCard() {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        onTap: _openRecoveryPinSheet,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: _hasRecoveryPin
+                  ? const Color(0xFFE5E7EB)
+                  : const Color(0xFFFDE68A),
+            ),
+          ),
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: _hasRecoveryPin
+                      ? const Color(0xFFECFDF5)
+                      : const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.pin_outlined,
+                  color: _hasRecoveryPin
+                      ? AppTheme.primaryDarkColor
+                      : const Color(0xFFB45309),
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'PIN Pemulihan',
+                      style: GoogleFonts.poppins(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.textPrimaryColor,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Digunakan untuk reset kata sandi instan',
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        color: AppTheme.textSecondaryColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                margin: const EdgeInsets.only(right: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: _hasRecoveryPin
+                      ? const Color(0xFFECFDF5)
+                      : const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _hasRecoveryPin ? 'Aktif' : 'Belum Diatur',
+                  style: GoogleFonts.poppins(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: _hasRecoveryPin
+                        ? AppTheme.primaryDarkColor
+                        : const Color(0xFFB45309),
+                  ),
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppTheme.textLightColor,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

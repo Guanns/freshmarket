@@ -23,6 +23,8 @@ import '../widgets/staff_form_sheet.dart';
 import '../widgets/voucher_form_sheet.dart';
 import 'admin_review_page.dart';
 
+enum _AdminProductFilter { all, available, lowStock, outOfStock }
+
 class AdminLayout extends StatefulWidget {
   const AdminLayout({super.key});
 
@@ -36,10 +38,15 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
   final VoucherRepository _voucherRepository = VoucherRepository();
   final UserRepository _userRepository = UserRepository();
   final RekapHarianRepository _rekapRepository = RekapHarianRepository();
+  final TextEditingController _productSearchController =
+      TextEditingController();
 
   StreamSubscription<List<RekapHarianModel>>? _rekapSubscription;
+  final ValueNotifier<int> _dataRevision = ValueNotifier<int>(0);
 
   int _currentIndex = 0;
+  _AdminProductFilter _productFilter = _AdminProductFilter.all;
+  String _productSearchQuery = '';
   bool _isLoading = true;
   bool _isLoadingRekap = true;
   bool _isSigningOut = false;
@@ -57,18 +64,16 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
 
   static const List<String> _tabTitles = [
     'Ringkasan Admin',
+    'Rekap Harian',
     'Kelola Produk',
-    'Daftar Voucher',
-    'Kelola Akun Staf',
-    'Kelola Ulasan',
+    'Lainnya',
   ];
 
   static const List<IconData> _tabIcons = [
     Icons.dashboard_rounded,
+    Icons.receipt_long_rounded,
     Icons.inventory_2_rounded,
-    Icons.local_offer_rounded,
-    Icons.manage_accounts_rounded,
-    Icons.rate_review_rounded,
+    Icons.grid_view_rounded,
   ];
 
   @override
@@ -83,6 +88,8 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _rekapSubscription?.cancel();
+    _productSearchController.dispose();
+    _dataRevision.dispose();
     super.dispose();
   }
 
@@ -189,6 +196,7 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
         _staffAccounts = results[3] as List<UserModel>;
         _isLoading = false;
       });
+      _dataRevision.value++;
       await _refreshRekapList();
     } catch (e) {
       if (!mounted) return;
@@ -440,6 +448,7 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
     if (confirmed != true || !mounted) return;
 
     setState(() => _isUpdatingStaff = true);
+    _dataRevision.value++;
     try {
       await _userRepository.updateStaffAccount(
         idUser: staff.idUser,
@@ -465,6 +474,7 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
     } finally {
       if (mounted) {
         setState(() => _isUpdatingStaff = false);
+        _dataRevision.value++;
       }
     }
   }
@@ -505,6 +515,8 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final unreadRekapCount = _rekapList.where((r) => !r.sudahDibaca).length;
+
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
       appBar: StaffTopHeader(
@@ -534,10 +546,9 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
                   index: _currentIndex,
                   children: [
                     _buildSummaryTab(),
+                    _buildRekapTab(),
                     _buildProductsTab(),
-                    _buildVouchersTab(),
-                    _buildStaffTab(),
-                    const AdminReviewPage(),
+                    _buildMoreTab(),
                   ],
                 ),
       floatingActionButton: _buildFloatingActionButton(),
@@ -550,7 +561,7 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
           currentIndex: _currentIndex,
           onTap: (index) {
             setState(() => _currentIndex = index);
-            if (index == 0) {
+            if (index == 0 || index == 1) {
               _refreshRekapList();
             }
           },
@@ -567,31 +578,32 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
           ),
           elevation: 0,
           type: BottomNavigationBarType.fixed,
-          items: const [
-            BottomNavigationBarItem(
+          items: [
+            const BottomNavigationBarItem(
               icon: Icon(Icons.dashboard_outlined),
               activeIcon: Icon(Icons.dashboard_rounded),
               label: 'Ringkasan',
             ),
             BottomNavigationBarItem(
+              icon: _buildBadgedNavIcon(
+                icon: Icons.receipt_long_outlined,
+                count: unreadRekapCount,
+              ),
+              activeIcon: _buildBadgedNavIcon(
+                icon: Icons.receipt_long_rounded,
+                count: unreadRekapCount,
+              ),
+              label: 'Rekap',
+            ),
+            const BottomNavigationBarItem(
               icon: Icon(Icons.inventory_2_outlined),
               activeIcon: Icon(Icons.inventory_2_rounded),
               label: 'Produk',
             ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.local_offer_outlined),
-              activeIcon: Icon(Icons.local_offer_rounded),
-              label: 'Voucher',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.manage_accounts_outlined),
-              activeIcon: Icon(Icons.manage_accounts_rounded),
-              label: 'Staf',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.rate_review_outlined),
-              activeIcon: Icon(Icons.rate_review_rounded),
-              label: 'Ulasan',
+            const BottomNavigationBarItem(
+              icon: Icon(Icons.grid_view_outlined),
+              activeIcon: Icon(Icons.grid_view_rounded),
+              label: 'Lainnya',
             ),
           ],
         ),
@@ -599,33 +611,58 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
     );
   }
 
+  Widget _buildBadgedNavIcon({
+    required IconData icon,
+    required int count,
+  }) {
+    if (count <= 0) {
+      return Icon(icon);
+    }
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Icon(icon),
+        Positioned(
+          right: -9,
+          top: -5,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+            decoration: BoxDecoration(
+              color: const Color(0xFFEF4444),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              count > 99 ? '99+' : '$count',
+              style: GoogleFonts.poppins(
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+                height: 1.1,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget? _buildFloatingActionButton() {
-    if (_isLoading || _errorMessage != null) return null;
-    if (_currentIndex != 1 && _currentIndex != 2 && _currentIndex != 3) {
+    if (_isLoading || _errorMessage != null || _currentIndex != 2) {
       return null;
     }
 
-    late final VoidCallback onPressed;
-    late final String label;
-    if (_currentIndex == 1) {
-      onPressed = _openCreateProduct;
-      label = 'Tambah Produk';
-    } else if (_currentIndex == 2) {
-      onPressed = _openCreateVoucher;
-      label = 'Tambah Voucher';
-    } else {
-      onPressed = _openCreateStaff;
-      label = 'Tambah Staf';
-    }
-
     return FloatingActionButton.extended(
-      onPressed: onPressed,
+      onPressed: _openCreateProduct,
       backgroundColor: const Color(0xFF22C55E),
       foregroundColor: Colors.white,
       elevation: 1,
       icon: const Icon(Icons.add_rounded),
       label: Text(
-        label,
+        'Tambah Produk',
         style: GoogleFonts.poppins(
           fontSize: 13,
           fontWeight: FontWeight.bold,
@@ -639,6 +676,8 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
         _products.where((p) => p.status.toLowerCase() == 'tersedia').length;
     final activeVouchers =
         _vouchers.where((v) => v.statusVoucher == 'aktif').length;
+    final criticalProducts = _products.where((p) => p.isCriticalStock).toList()
+      ..sort((a, b) => a.stok.compareTo(b.stok));
 
     return RefreshIndicator(
       color: AppTheme.primaryColor,
@@ -666,12 +705,164 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
               ),
             ],
           ),
+          if (criticalProducts.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _buildLowStockAlertCard(criticalProducts),
+          ],
           const SizedBox(height: 16),
           AdminIncomeChart(
             rekapList: _rekapList,
             isLoading: _isLoadingRekap,
           ),
-          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLowStockAlertCard(List<ProdukModel> criticalProducts) {
+    final previewItems = criticalProducts.take(4).toList();
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                size: 18,
+                color: Color(0xFFD97706),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  'Peringatan Stok Menipis',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.textPrimaryColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFFDE68A)),
+                ),
+                child: Text(
+                  '${criticalProducts.length}',
+                  style: GoogleFonts.poppins(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: const Color(0xFFB45309),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    _productFilter = _AdminProductFilter.lowStock;
+                    _currentIndex = 2;
+                  });
+                },
+                style: TextButton.styleFrom(
+                  overlayColor: Colors.transparent,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  'Lihat Semua',
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryDarkColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Divider(color: Color(0xFFF3F4F6), height: 18),
+          ...previewItems.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final produk = entry.value;
+            final isEmptyStock = produk.stok <= 0;
+            return Column(
+              children: [
+                if (idx > 0)
+                  const Divider(color: Color(0xFFF3F4F6), height: 12),
+                InkWell(
+                  onTap: () => _openEditProduct(produk),
+                  hoverColor: Colors.transparent,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                produk.nama,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppTheme.textPrimaryColor,
+                                ),
+                              ),
+                              Text(
+                                'Stok: ${produk.stok} / min ${produk.stokMinimum}',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: isEmptyStock
+                                      ? const Color(0xFFDC2626)
+                                      : const Color(0xFFB45309),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 18,
+                          color: AppTheme.textLightColor,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRekapTab() {
+    return RefreshIndicator(
+      color: AppTheme.primaryColor,
+      onRefresh: _refreshRekapList,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        children: [
           AdminRekapSection(
             rekapList: _rekapList,
             isLoading: _isLoadingRekap,
@@ -684,173 +875,606 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildProductsTab() {
+  Widget _buildMoreTab() {
     return RefreshIndicator(
       color: AppTheme.primaryColor,
       onRefresh: _loadDashboardData,
-      child: _products.isEmpty
-          ? RefreshableStateContainer(
-              child: EmptyStateView(
-                icon: Icons.inventory_2_outlined,
-                title: 'Belum Ada Produk',
-                subtitle:
-                    'Tambahkan produk pertama untuk ditampilkan di katalog.',
-                actionLabel: 'Tambah Produk',
-                onAction: _openCreateProduct,
-              ),
-            )
-          : ListView.separated(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-              itemCount: _products.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final produk = _products[index];
-                final statusColor = produk.status == 'tersedia'
-                    ? AppTheme.primaryDarkColor
-                    : (produk.status == 'habis'
-                        ? const Color(0xFFB45309)
-                        : AppTheme.textSecondaryColor);
-
-                return Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE5E7EB)),
-                  ),
-                  child: Column(
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(20),
+        children: [
+          Text(
+            'Manajemen Toko',
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textSecondaryColor,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            child: Column(
+              children: [
+                _HubMenuTile(
+                  icon: Icons.local_offer_outlined,
+                  title: 'Kelola Voucher',
+                  subtitle: 'Atur promo, diskon, dan kuota voucher',
+                  badgeText: '${_vouchers.length} voucher',
+                  onTap: _openVouchersPage,
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF3F4F6),
+                ),
+                _HubMenuTile(
+                  icon: Icons.manage_accounts_outlined,
+                  title: 'Kelola Akun Staf',
+                  subtitle: 'Tambah, edit, dan atur status admin atau kasir',
+                  badgeText: '${_staffAccounts.length} staf',
+                  onTap: _openStaffPage,
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF3F4F6),
+                ),
+                _HubMenuTile(
+                  icon: Icons.rate_review_outlined,
+                  title: 'Kelola Ulasan',
+                  subtitle: 'Pantau dan balas ulasan pelanggan',
+                  onTap: _openReviewsPage,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Akun Administrator',
+            style: GoogleFonts.poppins(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppTheme.textSecondaryColor,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE5E7EB)),
+            ),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: SizedBox(
-                              width: 56,
-                              height: 56,
-                              child: produk.gambar != null &&
-                                      produk.gambar!.trim().isNotEmpty
-                                  ? Image.network(
-                                      produk.gambar!.trim(),
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) =>
-                                          _buildProductThumbFallback(),
-                                    )
-                                  : _buildProductThumbFallback(),
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color:
+                              AppTheme.primaryLightColor.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.admin_panel_settings_outlined,
+                          size: 20,
+                          color: AppTheme.primaryDarkColor,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _adminName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.textPrimaryColor,
+                              ),
                             ),
+                            Text(
+                              _adminEmail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                color: AppTheme.textSecondaryColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF3F4F6),
+                ),
+                _HubMenuTile(
+                  icon: Icons.lock_reset_rounded,
+                  title: 'Ubah Kata Sandi',
+                  subtitle: 'Perbarui kata sandi akun admin Anda',
+                  onTap: () {
+                    final userId = _currentUserId;
+                    if (userId == null) {
+                      _showSnackBar(
+                        'Sesi admin tidak ditemukan.',
+                        isError: true,
+                      );
+                      return;
+                    }
+                    _openChangePasswordDialog(
+                      targetUserId: userId,
+                      displayName: _adminName,
+                    );
+                  },
+                ),
+                const Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFF3F4F6),
+                ),
+                _HubMenuTile(
+                  icon: Icons.logout_rounded,
+                  iconColor: const Color(0xFFEF4444),
+                  iconBgColor: const Color(0xFFFEF2F2),
+                  title: 'Keluar',
+                  titleColor: const Color(0xFFEF4444),
+                  subtitle: 'Akhiri sesi admin saat ini',
+                  trailing: _isSigningOut
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Color(0xFFEF4444),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
+                        )
+                      : null,
+                  onTap: _isSigningOut ? null : _handleSignOut,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openVouchersPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _AdminSubPageScaffold(
+          title: 'Kelola Voucher',
+          revision: _dataRevision,
+          bodyBuilder: (_) => _buildVouchersTab(),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: _openCreateVoucher,
+            backgroundColor: const Color(0xFF22C55E),
+            foregroundColor: Colors.white,
+            elevation: 1,
+            icon: const Icon(Icons.add_rounded),
+            label: Text(
+              'Tambah Voucher',
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openStaffPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => _AdminSubPageScaffold(
+          title: 'Kelola Akun Staf',
+          revision: _dataRevision,
+          bodyBuilder: (_) => _buildStaffTab(),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: _openCreateStaff,
+            backgroundColor: const Color(0xFF22C55E),
+            foregroundColor: Colors.white,
+            elevation: 1,
+            icon: const Icon(Icons.add_rounded),
+            label: Text(
+              'Tambah Staf',
+              style: GoogleFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openReviewsPage() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          appBar: _buildSubPageAppBar('Kelola Ulasan'),
+          body: const AdminReviewPage(),
+        ),
+      ),
+    );
+  }
+
+  void _resetProductFilters() {
+    _productSearchController.clear();
+    setState(() {
+      _productSearchQuery = '';
+      _productFilter = _AdminProductFilter.all;
+    });
+  }
+
+  bool _matchesProductFilter(ProdukModel produk, _AdminProductFilter filter) {
+    final status = produk.status.trim().toLowerCase();
+    switch (filter) {
+      case _AdminProductFilter.all:
+        return true;
+      case _AdminProductFilter.available:
+        return status == 'tersedia' && produk.stok > 0;
+      case _AdminProductFilter.lowStock:
+        return produk.isCriticalStock;
+      case _AdminProductFilter.outOfStock:
+        return produk.stok <= 0 || status == 'habis';
+    }
+  }
+
+  Widget _buildProductsTab() {
+    if (_products.isEmpty) {
+      return RefreshIndicator(
+        color: AppTheme.primaryColor,
+        onRefresh: _loadDashboardData,
+        child: RefreshableStateContainer(
+          child: EmptyStateView(
+            icon: Icons.inventory_2_outlined,
+            title: 'Belum Ada Produk',
+            subtitle:
+                'Tambahkan produk pertama untuk ditampilkan di katalog.',
+            actionLabel: 'Tambah Produk',
+            onAction: _openCreateProduct,
+          ),
+        ),
+      );
+    }
+
+    final query = _productSearchQuery.trim().toLowerCase();
+    final searchMatched = query.isEmpty
+        ? _products
+        : _products.where((p) {
+            final nameMatch = p.nama.toLowerCase().contains(query);
+            final categoryMatch = p.kategori.toLowerCase().contains(query);
+            final skuMatch = (p.sku ?? '').toLowerCase().contains(query);
+            return nameMatch || categoryMatch || skuMatch;
+          }).toList();
+
+    final countAll = searchMatched.length;
+    final countAvailable = searchMatched
+        .where((p) => _matchesProductFilter(p, _AdminProductFilter.available))
+        .length;
+    final countLowStock = searchMatched
+        .where((p) => _matchesProductFilter(p, _AdminProductFilter.lowStock))
+        .length;
+    final countOutOfStock = searchMatched
+        .where((p) => _matchesProductFilter(p, _AdminProductFilter.outOfStock))
+        .length;
+
+    final filteredProducts = _productFilter == _AdminProductFilter.all
+        ? searchMatched
+        : searchMatched
+            .where((p) => _matchesProductFilter(p, _productFilter))
+            .toList();
+
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(
+              bottom: BorderSide(color: Color(0xFFE5E7EB), width: 1),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _productSearchController,
+                maxLines: 1,
+                onChanged: (value) {
+                  setState(() => _productSearchQuery = value);
+                },
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  color: AppTheme.textPrimaryColor,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Cari nama, kategori, atau SKU...',
+                  hintStyle: GoogleFonts.poppins(
+                    fontSize: 13,
+                    color: AppTheme.textLightColor,
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppTheme.textLightColor,
+                    size: 20,
+                  ),
+                  suffixIcon: _productSearchQuery.isNotEmpty
+                      ? IconButton(
+                          onPressed: () {
+                            _productSearchController.clear();
+                            setState(() => _productSearchQuery = '');
+                          },
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: AppTheme.textLightColor,
+                          ),
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: AppTheme.backgroundColor,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 11,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: const BorderSide(
+                      color: AppTheme.primaryColor,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    _AdminFilterChipButton(
+                      label: 'Semua ($countAll)',
+                      selected: _productFilter == _AdminProductFilter.all,
+                      onTap: () => setState(
+                          () => _productFilter = _AdminProductFilter.all),
+                    ),
+                    const SizedBox(width: 8),
+                    _AdminFilterChipButton(
+                      label: 'Tersedia ($countAvailable)',
+                      selected:
+                          _productFilter == _AdminProductFilter.available,
+                      onTap: () => setState(
+                          () => _productFilter = _AdminProductFilter.available),
+                    ),
+                    const SizedBox(width: 8),
+                    _AdminFilterChipButton(
+                      label: 'Stok Menipis ($countLowStock)',
+                      selected:
+                          _productFilter == _AdminProductFilter.lowStock,
+                      onTap: () => setState(
+                          () => _productFilter = _AdminProductFilter.lowStock),
+                    ),
+                    const SizedBox(width: 8),
+                    _AdminFilterChipButton(
+                      label: 'Habis ($countOutOfStock)',
+                      selected:
+                          _productFilter == _AdminProductFilter.outOfStock,
+                      onTap: () => setState(() =>
+                          _productFilter = _AdminProductFilter.outOfStock),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            color: AppTheme.primaryColor,
+            onRefresh: _loadDashboardData,
+            child: filteredProducts.isEmpty
+                ? RefreshableStateContainer(
+                    child: EmptyStateView(
+                      icon: Icons.search_off_rounded,
+                      title: 'Produk Tidak Ditemukan',
+                      subtitle:
+                          'Tidak ada produk yang sesuai dengan pencarian atau filter yang dipilih.',
+                      actionLabel: 'Reset Filter',
+                      onAction: _resetProductFilters,
+                    ),
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
+                    itemCount: filteredProducts.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final produk = filteredProducts[index];
+                      final statusColor = produk.status == 'tersedia'
+                          ? AppTheme.primaryDarkColor
+                          : (produk.status == 'habis'
+                              ? const Color(0xFFB45309)
+                              : AppTheme.textSecondaryColor);
+
+                      return Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: const Color(0xFFE5E7EB)),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        produk.nama,
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
-                                          color: AppTheme.textPrimaryColor,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      produk.status.toUpperCase(),
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.bold,
-                                        color: statusColor,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  '${produk.kategori} • Stok: ${produk.stok}',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    color: AppTheme.textSecondaryColor,
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: SizedBox(
+                                    width: 56,
+                                    height: 56,
+                                    child: produk.gambar != null &&
+                                            produk.gambar!.trim().isNotEmpty
+                                        ? Image.network(
+                                            produk.gambar!.trim(),
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, _, _) =>
+                                                _buildProductThumbFallback(),
+                                          )
+                                        : _buildProductThumbFallback(),
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  AppFormatters.formatRupiah(produk.harga),
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.primaryColor,
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              produk.nama,
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.bold,
+                                                color:
+                                                    AppTheme.textPrimaryColor,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            produk.status.toUpperCase(),
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: statusColor,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${produk.kategori} • Stok: ${produk.stok}',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 12,
+                                          color: AppTheme.textSecondaryColor,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        AppFormatters.formatRupiah(
+                                            produk.harga),
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: AppTheme.primaryColor,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-                        ],
-                      ),
-                      const Divider(color: Color(0xFFF3F4F6), height: 18),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          TextButton.icon(
-                            onPressed: _isDeletingProduct
-                                ? null
-                                : () => _openEditProduct(produk),
-                            icon: const Icon(
-                              Icons.edit_outlined,
-                              size: 16,
-                              color: AppTheme.primaryDarkColor,
+                            const Divider(color: Color(0xFFF3F4F6), height: 18),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: _isDeletingProduct
+                                      ? null
+                                      : () => _openEditProduct(produk),
+                                  icon: const Icon(
+                                    Icons.edit_outlined,
+                                    size: 16,
+                                    color: AppTheme.primaryDarkColor,
+                                  ),
+                                  label: Text(
+                                    'Edit',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppTheme.primaryDarkColor,
+                                    ),
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    overlayColor: Colors.transparent,
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                TextButton.icon(
+                                  onPressed: _isDeletingProduct
+                                      ? null
+                                      : () => _confirmAndDeleteProduct(produk),
+                                  icon: const Icon(
+                                    Icons.delete_outline_rounded,
+                                    size: 16,
+                                    color: Color(0xFFEF4444),
+                                  ),
+                                  label: Text(
+                                    'Hapus',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: const Color(0xFFEF4444),
+                                    ),
+                                  ),
+                                  style: TextButton.styleFrom(
+                                    overlayColor: Colors.transparent,
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                ),
+                              ],
                             ),
-                            label: Text(
-                              'Edit',
-                              style: GoogleFonts.poppins(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppTheme.primaryDarkColor,
-                              ),
-                            ),
-                            style: TextButton.styleFrom(
-                              overlayColor: Colors.transparent,
-                              padding: EdgeInsets.zero,
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          TextButton.icon(
-                            onPressed: _isDeletingProduct
-                                ? null
-                                : () => _confirmAndDeleteProduct(produk),
-                            icon: const Icon(
-                              Icons.delete_outline_rounded,
-                              size: 16,
-                              color: Color(0xFFEF4444),
-                            ),
-                            label: Text(
-                              'Hapus',
-                              style: GoogleFonts.poppins(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: const Color(0xFFEF4444),
-                              ),
-                            ),
-                            style: TextButton.styleFrom(
-                              overlayColor: Colors.transparent,
-                              padding: EdgeInsets.zero,
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -949,6 +1573,7 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
     if (confirmed != true || !mounted) return;
 
     setState(() => _isDeletingVoucher = true);
+    _dataRevision.value++;
     try {
       final hardDeleted =
           await _voucherRepository.smartDeleteVoucher(voucher.kodeVoucher);
@@ -971,6 +1596,7 @@ class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
     } finally {
       if (mounted) {
         setState(() => _isDeletingVoucher = false);
+        _dataRevision.value++;
       }
     }
   }
@@ -1598,6 +2224,196 @@ class _MetricCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+PreferredSizeWidget _buildSubPageAppBar(String title) {
+  return AppBar(
+    backgroundColor: Colors.white,
+    surfaceTintColor: Colors.transparent,
+    elevation: 0,
+    scrolledUnderElevation: 0,
+    centerTitle: false,
+    title: Text(
+      title,
+      style: GoogleFonts.poppins(
+        fontSize: 16.5,
+        fontWeight: FontWeight.w700,
+        color: AppTheme.textPrimaryColor,
+      ),
+    ),
+    bottom: const PreferredSize(
+      preferredSize: Size.fromHeight(1),
+      child: Divider(height: 1, thickness: 1, color: Color(0xFFE5E7EB)),
+    ),
+  );
+}
+
+class _AdminSubPageScaffold extends StatelessWidget {
+  final String title;
+  final Listenable revision;
+  final WidgetBuilder bodyBuilder;
+  final Widget? floatingActionButton;
+
+  const _AdminSubPageScaffold({
+    required this.title,
+    required this.revision,
+    required this.bodyBuilder,
+    this.floatingActionButton,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
+      appBar: _buildSubPageAppBar(title),
+      body: ListenableBuilder(
+        listenable: revision,
+        builder: (context, _) => bodyBuilder(context),
+      ),
+      floatingActionButton: floatingActionButton,
+    );
+  }
+}
+
+class _HubMenuTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final Color? iconBgColor;
+  final String title;
+  final Color titleColor;
+  final String subtitle;
+  final String? badgeText;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  const _HubMenuTile({
+    required this.icon,
+    this.iconColor = AppTheme.primaryDarkColor,
+    this.iconBgColor,
+    required this.title,
+    this.titleColor = AppTheme.textPrimaryColor,
+    required this.subtitle,
+    this.badgeText,
+    this.trailing,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: iconBgColor ??
+                    AppTheme.primaryLightColor.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 20, color: iconColor),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: titleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      color: AppTheme.textSecondaryColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (badgeText != null) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  badgeText!,
+                  style: GoogleFonts.poppins(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.primaryDarkColor,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(width: 6),
+            trailing ??
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: AppTheme.textLightColor,
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminFilterChipButton extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _AdminFilterChipButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      hoverColor: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.primaryColor : AppTheme.backgroundColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? AppTheme.primaryColor : const Color(0xFFE5E7EB),
+          ),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppTheme.textSecondaryColor,
+          ),
+        ),
       ),
     );
   }

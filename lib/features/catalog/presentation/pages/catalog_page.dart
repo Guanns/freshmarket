@@ -403,7 +403,7 @@ class _CatalogPageState extends State<CatalogPage> {
         crossAxisCount: 2,
         mainAxisSpacing: 14,
         crossAxisSpacing: 14,
-        childAspectRatio: 0.70,
+        childAspectRatio: 0.68,
       ),
       itemCount: filtered.length,
       itemBuilder: (context, index) {
@@ -464,7 +464,7 @@ class _ProductCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -515,25 +515,18 @@ class _ProductCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 6),
-                    Text(
-                      AppFormatters.formatRupiah(produk.harga),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.poppins(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primaryColor,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Stok: ${produk.stok}',
-                          style: GoogleFonts.poppins(
-                            fontSize: 11,
-                            color: AppTheme.textSecondaryColor,
+                        Expanded(
+                          child: Text(
+                            AppFormatters.formatRupiah(produk.harga),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.primaryColor,
+                            ),
                           ),
                         ),
                         ListenableBuilder(
@@ -565,12 +558,165 @@ class _ProductCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Stok: ${produk.stok}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontSize: 11,
+                              color: AppTheme.textSecondaryColor,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        ListenableBuilder(
+                          listenable: CartService.instance,
+                          builder: (context, _) {
+                            final qty = CartService.instance
+                                .quantityFor(produk.idProduk);
+                            return _QuickCartAction(
+                              produk: produk,
+                              qty: qty,
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _QuickCartAction extends StatelessWidget {
+  final ProdukModel produk;
+  final int qty;
+
+  const _QuickCartAction({
+    required this.produk,
+    required this.qty,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      child: qty == 0 ? _buildAddButton() : _buildStepper(),
+    );
+  }
+
+  Widget _buildAddButton() {
+    final canAdd = produk.isAvailable;
+    return Material(
+      color: canAdd ? AppTheme.primaryColor : const Color(0xFFF3F4F6),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: canAdd ? () => CartService.instance.addItem(produk) : null,
+        hoverColor: Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: canAdd
+              ? null
+              : BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFE5E7EB)),
+                ),
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.add_rounded,
+            size: 18,
+            color: canAdd ? Colors.white : AppTheme.textLightColor,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStepper() {
+    final canIncrement = qty < produk.stok;
+    return Container(
+      height: 30,
+      decoration: BoxDecoration(
+        color: const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: AppTheme.primaryColor.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: () =>
+                  CartService.instance.updateQuantity(produk.idProduk, qty - 1),
+              hoverColor: Colors.transparent,
+              borderRadius: const BorderRadius.horizontal(
+                left: Radius.circular(7),
+              ),
+              child: const SizedBox(
+                width: 26,
+                height: 30,
+                child: Icon(
+                  Icons.remove_rounded,
+                  size: 15,
+                  color: AppTheme.primaryDarkColor,
+                ),
+              ),
+            ),
+          ),
+          Container(
+            constraints: const BoxConstraints(minWidth: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            alignment: Alignment.center,
+            child: Text(
+              '$qty',
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.primaryDarkColor,
+              ),
+            ),
+          ),
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: canIncrement
+                  ? () => CartService.instance
+                      .updateQuantity(produk.idProduk, qty + 1)
+                  : null,
+              hoverColor: Colors.transparent,
+              borderRadius: const BorderRadius.horizontal(
+                right: Radius.circular(7),
+              ),
+              child: SizedBox(
+                width: 26,
+                height: 30,
+                child: Icon(
+                  Icons.add_rounded,
+                  size: 15,
+                  color: canIncrement
+                      ? AppTheme.primaryDarkColor
+                      : AppTheme.textLightColor,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

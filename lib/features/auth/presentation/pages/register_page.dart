@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../main/presentation/pages/main_layout.dart';
+import '../../data/repositories/recovery_pin_repository.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -17,9 +19,14 @@ class _RegisterPageState extends State<RegisterPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
+  final _pinController = TextEditingController();
+  final RecoveryPinRepository _recoveryPinRepository = RecoveryPinRepository();
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
+  bool _obscurePin = true;
   bool _isLoading = false;
+
+  static final RegExp _pinRegex = RegExp(r'^\d{6}$');
 
   @override
   void dispose() {
@@ -27,6 +34,7 @@ class _RegisterPageState extends State<RegisterPage> {
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
+    _pinController.dispose();
     super.dispose();
   }
 
@@ -37,6 +45,7 @@ class _RegisterPageState extends State<RegisterPage> {
     final nameRaw = _nameController.text.trim();
     final emailAddress = _emailController.text.trim();
     final passwordRaw = _passwordController.text;
+    final pinRaw = _pinController.text.trim();
 
     setState(() {
       _isLoading = true;
@@ -49,14 +58,28 @@ class _RegisterPageState extends State<RegisterPage> {
         data: {'name': nameRaw},
       );
 
+      final currentSession =
+          response.session ?? SupabaseService.client.auth.currentSession;
+      final hasSession = currentSession != null;
+      var pinSaved = true;
+
+      if (hasSession) {
+        try {
+          await _recoveryPinRepository.setRecoveryPin(newPin: pinRaw);
+        } catch (_) {
+          pinSaved = false;
+        }
+      }
+
       if (!mounted) return;
 
-      final hasSession = response.session != null;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             hasSession
-                ? 'Pendaftaran berhasil! Selamat datang di FreshMarket.'
+                ? (pinSaved
+                    ? 'Pendaftaran berhasil! Selamat datang di FreshMarket.'
+                    : 'Akun berhasil dibuat, namun PIN Pemulihan gagal disimpan. Anda dapat mengaturnya di Profil.')
                 : 'Pendaftaran berhasil! Silakan periksa email Anda untuk konfirmasi sebelum masuk.',
             style: GoogleFonts.poppins(
               color: Colors.white,
@@ -490,6 +513,92 @@ class _RegisterPageState extends State<RegisterPage> {
                             setState(() {
                               _obscureConfirmPassword =
                                   !_obscureConfirmPassword;
+                            });
+                          },
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 16,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: const BorderSide(
+                            color: Color(0xFF22C55E),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Recovery PIN Field
+                    Text(
+                      'PIN Pemulihan (6 Digit)',
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFF111827),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _pinController,
+                      enabled: !_isLoading,
+                      obscureText: _obscurePin,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.digitsOnly,
+                        LengthLimitingTextInputFormatter(6),
+                      ],
+                      style: GoogleFonts.poppins(
+                        fontSize: 14,
+                        color: const Color(0xFF111827),
+                      ),
+                      validator: (value) {
+                        final trimmed = value?.trim() ?? '';
+                        if (!_pinRegex.hasMatch(trimmed)) {
+                          return 'PIN Pemulihan harus terdiri dari 6 digit angka';
+                        }
+                        return null;
+                      },
+                      decoration: InputDecoration(
+                        hintText: '6 digit angka',
+                        hintStyle: GoogleFonts.poppins(
+                          color: const Color(0xFF9CA3AF),
+                          fontSize: 13,
+                        ),
+                        helperText: 'Untuk reset sandi instan jika lupa',
+                        helperStyle: GoogleFonts.poppins(
+                          color: const Color(0xFF6B7280),
+                          fontSize: 11,
+                        ),
+                        filled: true,
+                        fillColor: const Color(0xFFF9FAFB),
+                        prefixIcon: const Icon(
+                          Icons.pin_outlined,
+                          color: Color(0xFF9CA3AF),
+                          size: 20,
+                        ),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePin
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            color: const Color(0xFF9CA3AF),
+                            size: 20,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _obscurePin = !_obscurePin;
                             });
                           },
                         ),

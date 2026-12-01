@@ -15,6 +15,8 @@ import '../../data/models/pesanan_model.dart';
 import '../../data/repositories/pesanan_repository.dart';
 import 'payment_page.dart';
 
+enum _OrderFilter { all, unpaid, ongoing, completed, cancelled }
+
 class OrdersPage extends StatefulWidget {
   final VoidCallback? onExploreCatalog;
 
@@ -38,6 +40,7 @@ class _OrdersPageState extends State<OrdersPage> {
   String? _errorMessage;
   List<PesananModel> _orders = const [];
   Map<int, UlasanModel> _userReviewsByProduct = const {};
+  _OrderFilter _selectedFilter = _OrderFilter.all;
 
   @override
   void initState() {
@@ -61,6 +64,7 @@ class _OrdersPageState extends State<OrdersPage> {
           _userReviewsByProduct = const {};
           _errorMessage = null;
           _isLoading = false;
+          _selectedFilter = _OrderFilter.all;
         }
       });
       if (nextUser != null && userChanged) {
@@ -141,12 +145,28 @@ class _OrdersPageState extends State<OrdersPage> {
                 );
               },
             )
-          : RefreshIndicator(
-              color: AppTheme.primaryColor,
-              onRefresh: _loadOrders,
-              child: _buildAuthenticatedBody(),
-            ),
+          : _buildAuthenticatedBody(),
     );
+  }
+
+  bool _matchesFilter(PesananModel order, _OrderFilter filter) {
+    final payment = order.statusPembayaran.trim().toLowerCase();
+    final status = order.statusPesanan.trim().toLowerCase();
+    switch (filter) {
+      case _OrderFilter.all:
+        return true;
+      case _OrderFilter.unpaid:
+        return payment != 'lunas' && status != 'dibatalkan';
+      case _OrderFilter.ongoing:
+        return payment == 'lunas' &&
+            (status == 'pending' ||
+                status == 'diproses' ||
+                status == 'dikirim');
+      case _OrderFilter.completed:
+        return status == 'selesai';
+      case _OrderFilter.cancelled:
+        return status == 'dibatalkan';
+    }
   }
 
   Widget _buildAuthenticatedBody() {
@@ -155,47 +175,164 @@ class _OrdersPageState extends State<OrdersPage> {
     }
 
     if (_errorMessage != null) {
-      return RefreshableStateContainer(
-        child: ErrorStateView(
-          title: 'Gagal Memuat Pesanan',
-          message: _errorMessage!,
-          onRetry: _loadOrders,
+      return RefreshIndicator(
+        color: AppTheme.primaryColor,
+        onRefresh: _loadOrders,
+        child: RefreshableStateContainer(
+          child: ErrorStateView(
+            title: 'Gagal Memuat Pesanan',
+            message: _errorMessage!,
+            onRetry: _loadOrders,
+          ),
         ),
       );
     }
 
     if (_orders.isEmpty) {
-      return RefreshableStateContainer(
-        child: EmptyStateView(
-          icon: Icons.receipt_long_outlined,
-          title: 'Belum Ada Pesanan',
-          subtitle:
-              'Pesanan yang Anda buat dari katalog akan tercatat di sini.',
-          actionLabel:
-              widget.onExploreCatalog != null ? 'Mulai Belanja' : 'Muat Ulang',
-          onAction: widget.onExploreCatalog ?? _loadOrders,
+      return RefreshIndicator(
+        color: AppTheme.primaryColor,
+        onRefresh: _loadOrders,
+        child: RefreshableStateContainer(
+          child: EmptyStateView(
+            icon: Icons.receipt_long_outlined,
+            title: 'Belum Ada Pesanan',
+            subtitle:
+                'Pesanan yang Anda buat dari katalog akan tercatat di sini.',
+            actionLabel:
+                widget.onExploreCatalog != null ? 'Mulai Belanja' : 'Muat Ulang',
+            onAction: widget.onExploreCatalog ?? _loadOrders,
+          ),
         ),
       );
     }
 
-    return ListView.separated(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(20),
-      itemCount: _orders.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 14),
-      itemBuilder: (context, index) {
-        final order = _orders[index];
-        return _OrderCard(
-          order: order,
-          isBusy: _isUpdatingOrder,
-          userReviewsByProduct: _userReviewsByProduct,
-          onConfirmReceived: () => _confirmReceiveOrder(order),
-          onDelete: () => _confirmDeleteOrder(order),
-          onReviewProduct: (detail, existingReview) =>
-              _openReviewSheet(order, detail, existingReview),
-        );
-      },
+    final countAll = _orders.length;
+    final countUnpaid =
+        _orders.where((o) => _matchesFilter(o, _OrderFilter.unpaid)).length;
+    final countOngoing =
+        _orders.where((o) => _matchesFilter(o, _OrderFilter.ongoing)).length;
+    final countCompleted =
+        _orders.where((o) => _matchesFilter(o, _OrderFilter.completed)).length;
+    final countCancelled =
+        _orders.where((o) => _matchesFilter(o, _OrderFilter.cancelled)).length;
+
+    final filteredOrders = _selectedFilter == _OrderFilter.all
+        ? _orders
+        : _orders
+            .where((o) => _matchesFilter(o, _selectedFilter))
+            .toList();
+
+    return Column(
+      children: [
+        Container(
+          width: double.infinity,
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(
+              bottom: BorderSide(color: Color(0xFFE5E7EB), width: 1),
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                _OrderFilterChip(
+                  label: 'Semua ($countAll)',
+                  selected: _selectedFilter == _OrderFilter.all,
+                  onTap: () =>
+                      setState(() => _selectedFilter = _OrderFilter.all),
+                ),
+                const SizedBox(width: 8),
+                _OrderFilterChip(
+                  label: 'Belum Bayar ($countUnpaid)',
+                  selected: _selectedFilter == _OrderFilter.unpaid,
+                  onTap: () =>
+                      setState(() => _selectedFilter = _OrderFilter.unpaid),
+                ),
+                const SizedBox(width: 8),
+                _OrderFilterChip(
+                  label: 'Berjalan ($countOngoing)',
+                  selected: _selectedFilter == _OrderFilter.ongoing,
+                  onTap: () =>
+                      setState(() => _selectedFilter = _OrderFilter.ongoing),
+                ),
+                const SizedBox(width: 8),
+                _OrderFilterChip(
+                  label: 'Selesai ($countCompleted)',
+                  selected: _selectedFilter == _OrderFilter.completed,
+                  onTap: () =>
+                      setState(() => _selectedFilter = _OrderFilter.completed),
+                ),
+                const SizedBox(width: 8),
+                _OrderFilterChip(
+                  label: 'Dibatalkan ($countCancelled)',
+                  selected: _selectedFilter == _OrderFilter.cancelled,
+                  onTap: () =>
+                      setState(() => _selectedFilter = _OrderFilter.cancelled),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: RefreshIndicator(
+            color: AppTheme.primaryColor,
+            onRefresh: _loadOrders,
+            child: filteredOrders.isEmpty
+                ? RefreshableStateContainer(
+                    child: EmptyStateView(
+                      icon: Icons.filter_list_off_rounded,
+                      title: 'Tidak Ada Pesanan',
+                      subtitle:
+                          'Belum ada pesanan pada kategori status yang dipilih.',
+                      actionLabel: 'Reset Filter',
+                      onAction: () =>
+                          setState(() => _selectedFilter = _OrderFilter.all),
+                    ),
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(20),
+                    itemCount: filteredOrders.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 14),
+                    itemBuilder: (context, index) {
+                      final order = filteredOrders[index];
+                      final isUnpaid =
+                          order.statusPembayaran.trim().toLowerCase() !=
+                              'lunas' &&
+                          order.statusPesanan.trim().toLowerCase() !=
+                              'dibatalkan';
+                      return _OrderCard(
+                        order: order,
+                        isBusy: _isUpdatingOrder,
+                        userReviewsByProduct: _userReviewsByProduct,
+                        onOpenPayment:
+                            isUnpaid ? () => _openPaymentPage(order) : null,
+                        onConfirmReceived: () => _confirmReceiveOrder(order),
+                        onDelete: () => _confirmDeleteOrder(order),
+                        onReviewProduct: (detail, existingReview) =>
+                            _openReviewSheet(order, detail, existingReview),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
     );
+  }
+
+  Future<void> _openPaymentPage(PesananModel order) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PaymentPage(order: order),
+      ),
+    );
+    if (!mounted) return;
+    await _loadOrders();
   }
 
   Future<void> _openReviewSheet(
@@ -378,6 +515,7 @@ class _OrderCard extends StatelessWidget {
   final PesananModel order;
   final bool isBusy;
   final Map<int, UlasanModel> userReviewsByProduct;
+  final VoidCallback? onOpenPayment;
   final VoidCallback onConfirmReceived;
   final VoidCallback onDelete;
   final void Function(DetailPesananModel detail, UlasanModel? existingReview)
@@ -387,6 +525,7 @@ class _OrderCard extends StatelessWidget {
     required this.order,
     required this.isBusy,
     required this.userReviewsByProduct,
+    this.onOpenPayment,
     required this.onConfirmReceived,
     required this.onDelete,
     required this.onReviewProduct,
@@ -412,15 +551,24 @@ class _OrderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = _statusMeta(order.statusPesanan);
+    final isUnpaid =
+        order.statusPembayaran.trim().toLowerCase() != 'lunas' &&
+        order.statusPesanan.trim().toLowerCase() != 'dibatalkan';
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
-      ),
-      padding: const EdgeInsets.all(16),
-      child: Column(
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        hoverColor: Colors.transparent,
+        onTap: isUnpaid && !isBusy ? onOpenPayment : null,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE5E7EB)),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -626,14 +774,7 @@ class _OrderCard extends StatelessWidget {
               width: double.infinity,
               height: 44,
               child: ElevatedButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => PaymentPage(order: order),
-                    ),
-                  );
-                },
+                onPressed: isBusy ? null : onOpenPayment,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF22C55E),
                   foregroundColor: Colors.white,
@@ -707,6 +848,47 @@ class _OrderCard extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    ),
+    ),
+    );
+  }
+}
+
+class _OrderFilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _OrderFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      hoverColor: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.primaryColor : AppTheme.backgroundColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected ? AppTheme.primaryColor : const Color(0xFFE5E7EB),
+          ),
+        ),
+        child: Text(
+          label,
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : AppTheme.textSecondaryColor,
+          ),
+        ),
       ),
     );
   }

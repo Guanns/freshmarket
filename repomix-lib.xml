@@ -52,6 +52,7 @@ lib/
     utils/
       formatters.dart
     widgets/
+      staff_top_header.dart
       state_views.dart
   features/
     admin/
@@ -60,17 +61,25 @@ lib/
           admin_layout.dart
           admin_review_page.dart
         widgets/
+          admin_income_chart.dart
+          admin_rekap_section.dart
           produk_form_sheet.dart
           staff_form_sheet.dart
           voucher_form_sheet.dart
     auth/
       data/
+        models/
+          password_reset_request_model.dart
+        repositories/
+          password_reset_repository.dart
         services/
           auth_service.dart
       presentation/
         pages/
           login_page.dart
           register_page.dart
+        widgets/
+          forgot_password_sheet.dart
         role_router.dart
     cart/
       data/
@@ -101,9 +110,18 @@ lib/
         pages/
           home_page.dart
     kasir/
+      data/
+        models/
+          rekap_harian_model.dart
+        repositories/
+          rekap_harian_repository.dart
+        services/
+          rekap_calculator.dart
       presentation/
         pages/
           kasir_layout.dart
+        widgets/
+          kasir_rekap_tab.dart
     main/
       presentation/
         pages/
@@ -164,181 +182,178 @@ lib/
 <files>
 This section contains the contents of the repository's files.
 
-<file path="lib/features/wishlist/data/repositories/wishlist_repository.dart">
+<file path="lib/features/auth/data/models/password_reset_request_model.dart">
+class PasswordResetTicket {
+final int idRequest;
+final String requestToken;
+final String status;
+final DateTime expiresAt;
+⋮----
+const PasswordResetTicket({
+    required this.idRequest,
+    required this.requestToken,
+    required this.status,
+    required this.expiresAt,
+  });
+⋮----
+factory PasswordResetTicket.fromJson(Map<String, dynamic> json) {
+⋮----
+class PasswordResetStatusResult {
+final String status;
+final DateTime expiresAt;
+⋮----
+const PasswordResetStatusResult({
+    required this.status,
+    required this.expiresAt,
+  });
+⋮----
+factory PasswordResetStatusResult.fromJson(Map<String, dynamic> json) {
+⋮----
+class PasswordResetRequestModel {
+final int idRequest;
+final String idUser;
+final String email;
+final String namaUser;
+final String status;
+final String requestToken;
+final DateTime expiresAt;
+final String? reviewedBy;
+final DateTime? reviewedAt;
+final DateTime createdAt;
+final DateTime updatedAt;
+⋮----
+const PasswordResetRequestModel({
+    required this.idRequest,
+    required this.idUser,
+    required this.email,
+    required this.namaUser,
+    required this.status,
+    required this.requestToken,
+    required this.expiresAt,
+    this.reviewedBy,
+    this.reviewedAt,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+⋮----
+String get normalizedStatus => status.trim().toLowerCase();
+⋮----
+bool get isExpiredByTime =>
+⋮----
+String get effectiveStatus {
+⋮----
+bool get isPendingActive => effectiveStatus == 'pending';
+⋮----
+factory PasswordResetRequestModel.fromJson(Map<String, dynamic> json) {
+</file>
+
+<file path="lib/features/auth/data/repositories/password_reset_repository.dart">
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/services/supabase_service.dart';
-import '../../../catalog/data/models/produk_model.dart';
-import '../../../catalog/data/repositories/produk_repository.dart';
+import '../models/password_reset_request_model.dart';
 ⋮----
-class WishlistRepository {
+class PasswordResetRepository {
 final SupabaseClient? _injectedClient;
 ⋮----
-WishlistRepository({SupabaseClient? client}) : _injectedClient = client;
+PasswordResetRepository({SupabaseClient? client}) : _injectedClient = client;
 ⋮----
 SupabaseClient get _client => _injectedClient ?? SupabaseService.client;
 ⋮----
-String? get currentUserId => _client.auth.currentUser?.id;
+static const String _columns =
 ⋮----
-Future<Set<int>> fetchFavoriteProductIds() async {
+Future<PasswordResetTicket> requestReset(String email) async {
 ⋮----
-Future<List<ProdukModel>> fetchWishlistProducts() async {
+Future<PasswordResetStatusResult> checkStatus({
 ⋮----
-Future<void> addFavorite(int idProduk) async {
+Future<void> completeReset({
 ⋮----
-Future<void> removeFavorite(int idProduk) async {
+Future<List<PasswordResetRequestModel>> fetchAllRequests() async {
+⋮----
+Stream<List<PasswordResetRequestModel>> streamAllRequests() {
+⋮----
+Future<void> approveRequest(int idRequest) async {
+⋮----
+Future<void> rejectRequest(int idRequest) async {
 </file>
 
-<file path="lib/features/wishlist/data/wishlist_service.dart">
+<file path="lib/features/auth/presentation/widgets/forgot_password_sheet.dart">
 import 'dart:async';
-import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../core/services/supabase_service.dart';
-import '../../catalog/data/models/produk_model.dart';
-import 'repositories/wishlist_repository.dart';
-⋮----
-class WishlistService extends ChangeNotifier {
-WishlistService._() : _repository = WishlistRepository();
-⋮----
-WishlistService.forTest({WishlistRepository? repository})
-⋮----
-static final WishlistService instance = WishlistService._();
-⋮----
-final WishlistRepository _repository;
-final Set<int> _favoriteIds = {};
-final Map<int, int> _countDeltas = {};
-⋮----
-bool _isLoaded = false;
-bool _isLoading = false;
-StreamSubscription<AuthState>? _authSubscription;
-⋮----
-Set<int> get favoriteIds => Set.unmodifiable(_favoriteIds);
-⋮----
-int get count => _favoriteIds.length;
-⋮----
-bool get isLoaded => _isLoaded;
-⋮----
-bool get isLoading => _isLoading;
-⋮----
-bool isFavorite(int idProduk) => _favoriteIds.contains(idProduk);
-⋮----
-int displayFavoriteCount(ProdukModel produk) {
-⋮----
-void bindAuthState() {
-⋮----
-Future<void> ensureLoaded() async {
-⋮----
-Future<void> loadFavorites() async {
-⋮----
-// Keep existing state if background sync fails.
-⋮----
-void clearCountDeltas() {
-⋮----
-void clear() {
-⋮----
-/// Optimistically toggles [idProduk] in the user's wishlist.
-/// Returns `true` if now favorited, `false` if removed.
-/// Reverts local state and rethrows if the remote write fails.
-Future<bool> toggleFavorite(int idProduk) async {
-⋮----
-void dispose() {
-</file>
-
-<file path="lib/features/wishlist/presentation/pages/wishlist_page.dart">
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../../../../core/services/supabase_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/state_views.dart';
-import '../../../auth/presentation/pages/login_page.dart';
-import '../../../cart/data/cart_service.dart';
-import '../../../catalog/data/models/produk_model.dart';
-import '../../../catalog/presentation/widgets/product_detail_sheet.dart';
-import '../../data/repositories/wishlist_repository.dart';
-import '../../data/wishlist_service.dart';
-import '../widgets/wishlist_button.dart';
+import '../../data/models/password_reset_request_model.dart';
+import '../../data/repositories/password_reset_repository.dart';
 ⋮----
-class WishlistPage extends StatefulWidget {
-const WishlistPage({super.key});
+enum _ForgotPasswordStep {
 ⋮----
-State<WishlistPage> createState() => _WishlistPageState();
+Future<bool?> showForgotPasswordSheet(
 ⋮----
-class _WishlistPageState extends State<WishlistPage> {
-final WishlistRepository _repository = WishlistRepository();
+class ForgotPasswordSheet extends StatefulWidget {
+final String? initialEmail;
+final PasswordResetRepository? repository;
 ⋮----
-bool _isLoading = true;
+const ForgotPasswordSheet({
+    super.key,
+    this.initialEmail,
+    this.repository,
+  });
+⋮----
+State<ForgotPasswordSheet> createState() => _ForgotPasswordSheetState();
+⋮----
+class _ForgotPasswordSheetState extends State<ForgotPasswordSheet> {
+late final PasswordResetRepository _repository;
+final _emailFormKey = GlobalKey<FormState>();
+final _passwordFormKey = GlobalKey<FormState>();
+⋮----
+late final TextEditingController _emailController;
+final _newPasswordController = TextEditingController();
+final _confirmPasswordController = TextEditingController();
+⋮----
+static final RegExp _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+⋮----
+_ForgotPasswordStep _step = _ForgotPasswordStep.inputEmail;
+bool _isSubmitting = false;
+bool _isCheckingStatus = false;
+bool _obscureNewPassword = true;
+bool _obscureConfirmPassword = true;
 String? _errorMessage;
-List<ProdukModel> _products = const [];
+⋮----
+PasswordResetTicket? _ticket;
+String _currentStatus = 'pending';
+DateTime? _expiresAt;
+String _targetEmail = '';
+Timer? _pollTimer;
 ⋮----
 void initState() {
 ⋮----
 void dispose() {
 ⋮----
-void _onWishlistChanged() {
+void _startPolling() {
 ⋮----
-Future<void> _loadWishlist() async {
+Future<void> _submitEmailRequest() async {
 ⋮----
-void _addToCart(ProdukModel produk) {
+Future<void> _checkStatus({required bool silent}) async {
 ⋮----
-Widget build(BuildContext context) {
+void _resetToEmailStep() {
 ⋮----
-Widget _buildBody() {
+void _goToNewPasswordStep() {
 ⋮----
-class _WishlistItemCard extends StatelessWidget {
-final ProdukModel produk;
-final VoidCallback onTap;
-final VoidCallback onAddToCart;
+Future<void> _submitNewPassword() async {
 ⋮----
-const _WishlistItemCard({
-    required this.produk,
-    required this.onTap,
-    required this.onAddToCart,
-  });
+InputDecoration _inputDecoration({
 ⋮----
-String? get _unavailableLabel {
+Widget _buildFieldLabel(String text) {
 ⋮----
-Widget build(BuildContext context) {
-</file>
-
-<file path="lib/features/wishlist/presentation/widgets/wishlist_button.dart">
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../../../core/services/supabase_service.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/formatters.dart';
-import '../../../auth/presentation/pages/login_page.dart';
-import '../../data/wishlist_service.dart';
+Widget _buildErrorBanner() {
 ⋮----
-class WishlistButton extends StatefulWidget {
-final int idProduk;
-final double iconSize;
-final bool showBackground;
-final WishlistService? service;
-final ScaffoldMessengerState? messenger;
-final VoidCallback? onChanged;
+Widget _buildStepHeader({
 ⋮----
-const WishlistButton({
-    super.key,
-    required this.idProduk,
-    this.iconSize = 20,
-    this.showBackground = true,
-    this.service,
-    this.messenger,
-    this.onChanged,
-  });
+Widget _buildInputEmailStep() {
 ⋮----
-State<WishlistButton> createState() => _WishlistButtonState();
+Widget _buildWaitingApprovalStep() {
 ⋮----
-class _WishlistButtonState extends State<WishlistButton> {
-double _scale = 1.0;
-⋮----
-WishlistService get _service => widget.service ?? WishlistService.instance;
-⋮----
-void _triggerScalePulse() {
-⋮----
-void _showGuestPrompt(BuildContext context) {
-⋮----
-Future<void> _handleTap(BuildContext context) async {
+Widget _buildNewPasswordStep() {
 ⋮----
 Widget build(BuildContext context) {
 </file>
@@ -393,6 +408,40 @@ static String formatDate(DateTime dateTime) {
 static String formatDateTime(DateTime dateTime) {
 ⋮----
 static String mapErrorMessage(
+</file>
+
+<file path="lib/core/widgets/staff_top_header.dart">
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../theme/app_theme.dart';
+⋮----
+/// Clean, structured top app bar for staff dashboards (Admin & Kasir).
+class StaffTopHeader extends StatelessWidget implements PreferredSizeWidget {
+final String title;
+final IconData icon;
+final String roleLabel;
+final String userName;
+final String userEmail;
+final bool isSigningOut;
+final VoidCallback onSignOut;
+⋮----
+const StaffTopHeader({
+    super.key,
+    required this.title,
+    required this.icon,
+    required this.roleLabel,
+    required this.userName,
+    required this.userEmail,
+    required this.isSigningOut,
+    required this.onSignOut,
+  });
+⋮----
+static const double _toolbarHeight = 68;
+static const double _borderHeight = 1;
+⋮----
+Size get preferredSize =>
+⋮----
+Widget build(BuildContext context) {
 </file>
 
 <file path="lib/core/widgets/state_views.dart">
@@ -453,233 +502,178 @@ const RefreshableStateContainer({
 Widget build(BuildContext context) {
 </file>
 
-<file path="lib/features/admin/presentation/pages/admin_layout.dart">
+<file path="lib/features/admin/presentation/widgets/admin_income_chart.dart">
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../../../../core/services/supabase_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/state_views.dart';
-import '../../../auth/data/services/auth_service.dart';
-import '../../../catalog/data/models/produk_model.dart';
-import '../../../catalog/data/repositories/produk_repository.dart';
-import '../../../main/presentation/pages/main_layout.dart';
-import '../../../profile/data/models/user_model.dart';
-import '../../../profile/data/repositories/user_repository.dart';
-import '../../../promo/data/models/voucher_model.dart';
-import '../../../promo/data/repositories/voucher_repository.dart';
-import '../widgets/produk_form_sheet.dart';
-import '../widgets/staff_form_sheet.dart';
-import '../widgets/voucher_form_sheet.dart';
-import 'admin_review_page.dart';
+import '../../../kasir/data/models/rekap_harian_model.dart';
 ⋮----
-class AdminLayout extends StatefulWidget {
-const AdminLayout({super.key});
+enum _ChartRange { all, days30, days7 }
 ⋮----
-State<AdminLayout> createState() => _AdminLayoutState();
+class _DailyIncomePoint {
+final DateTime date;
+final int totalOmzet;
 ⋮----
-class _AdminLayoutState extends State<AdminLayout> {
-final AuthService _authService = AuthService();
-final ProdukRepository _produkRepository = ProdukRepository();
-final VoucherRepository _voucherRepository = VoucherRepository();
-final UserRepository _userRepository = UserRepository();
-⋮----
-int _currentIndex = 0;
-bool _isLoading = true;
-bool _isSigningOut = false;
-bool _isDeletingProduct = false;
-bool _isDeletingVoucher = false;
-bool _isUpdatingStaff = false;
-String? _errorMessage;
-⋮----
-UserModel? _adminProfile;
-List<ProdukModel> _products = const [];
-List<VoucherModel> _vouchers = const [];
-List<UserModel> _staffAccounts = const [];
-⋮----
-static const List<String> _tabTitles = [
-⋮----
-void initState() {
-⋮----
-Future<void> _loadDashboardData() async {
-⋮----
-Future<void> _handleSignOut() async {
-⋮----
-Future<void> _openCreateProduct() async {
-⋮----
-Future<void> _openEditProduct(ProdukModel produk) async {
-⋮----
-Future<void> _confirmAndDeleteProduct(ProdukModel produk) async {
-⋮----
-String? get _currentUserId => SupabaseService.client.auth.currentUser?.id;
-⋮----
-Future<void> _openCreateStaff() async {
-⋮----
-Future<void> _openEditStaff(UserModel staff) async {
-⋮----
-Future<void> _openChangePasswordDialog({
-⋮----
-Future<void> _confirmAndToggleStaffStatus(UserModel staff) async {
-⋮----
-void _showSnackBar(String message, {bool isError = false}) {
-⋮----
-String get _adminName {
-⋮----
-String get _adminEmail {
-⋮----
-Widget build(BuildContext context) {
-⋮----
-Widget? _buildFloatingActionButton() {
-⋮----
-Widget _buildSummaryTab() {
-⋮----
-Widget _buildProductsTab() {
-⋮----
-Widget _buildProductThumbFallback() {
-⋮----
-Future<void> _openCreateVoucher() async {
-⋮----
-Future<void> _openEditVoucher(VoucherModel voucher) async {
-⋮----
-Future<void> _confirmDeleteVoucher(VoucherModel voucher) async {
-⋮----
-Widget _buildVouchersTab() {
-⋮----
-Widget _buildStaffTab() {
-⋮----
-class _ChangePasswordDialog extends StatefulWidget {
-final String displayName;
-final Future<void> Function(String newPassword) onSubmit;
-⋮----
-const _ChangePasswordDialog({
-    required this.displayName,
-    required this.onSubmit,
+const _DailyIncomePoint({
+    required this.date,
+    required this.totalOmzet,
   });
 ⋮----
-State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+class AdminIncomeChart extends StatefulWidget {
+final List<RekapHarianModel> rekapList;
+final bool isLoading;
 ⋮----
-class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
-final _formKey = GlobalKey<FormState>();
-final _passwordController = TextEditingController();
-bool _obscure = true;
-bool _isSaving = false;
-String? _error;
+const AdminIncomeChart({
+    super.key,
+    required this.rekapList,
+    required this.isLoading,
+  });
 ⋮----
-void dispose() {
+State<AdminIncomeChart> createState() => _AdminIncomeChartState();
 ⋮----
-Future<void> _submit() async {
+class _AdminIncomeChartState extends State<AdminIncomeChart> {
+_ChartRange _selectedRange = _ChartRange.all;
+int? _selectedIndex;
+⋮----
+List<_DailyIncomePoint> _buildPoints() {
+⋮----
+double? _computeGrowthPercent(List<_DailyIncomePoint> points) {
+⋮----
+String _formatCompactRupiah(int amount) {
+⋮----
+String _formatShortDate(DateTime date) {
 ⋮----
 Widget build(BuildContext context) {
 ⋮----
-class _MetricCard extends StatelessWidget {
-final String label;
-final String value;
-final String caption;
+class _GrowthBadge extends StatelessWidget {
+final double percent;
 ⋮----
-const _MetricCard({
-    required this.label,
-    required this.value,
-    required this.caption,
+const _GrowthBadge({required this.percent});
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _RangeSelector extends StatelessWidget {
+final _ChartRange selected;
+final ValueChanged<_ChartRange> onChanged;
+⋮----
+const _RangeSelector({
+    required this.selected,
+    required this.onChanged,
   });
 ⋮----
 Widget build(BuildContext context) {
+⋮----
+Widget _buildChip(String label, _ChartRange range) {
+⋮----
+class _IncomeLineChartArea extends StatelessWidget {
+final List<_DailyIncomePoint> points;
+final int? selectedIndex;
+final String Function(int amount) formatY;
+final String Function(DateTime date) formatX;
+final ValueChanged<int> onSelectIndex;
+⋮----
+const _IncomeLineChartArea({
+    required this.points,
+    required this.selectedIndex,
+    required this.formatY,
+    required this.formatX,
+    required this.onSelectIndex,
+  });
+⋮----
+static const double _leftPadding = 46;
+static const double _rightPadding = 12;
+static const double _topPadding = 10;
+static const double _bottomPadding = 26;
+⋮----
+void _handleTouch(Offset localPosition, double width) {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _IncomeChartPainter extends CustomPainter {
+final List<_DailyIncomePoint> points;
+final int? selectedIndex;
+final String Function(int amount) formatY;
+final String Function(DateTime date) formatX;
+final double leftPadding;
+final double rightPadding;
+final double topPadding;
+final double bottomPadding;
+⋮----
+_IncomeChartPainter({
+    required this.points,
+    required this.selectedIndex,
+    required this.formatY,
+    required this.formatX,
+    required this.leftPadding,
+    required this.rightPadding,
+    required this.topPadding,
+    required this.bottomPadding,
+  });
+⋮----
+void paint(Canvas canvas, Size size) {
+⋮----
+// X-axis labels (up to 4 evenly spaced labels to avoid overlap)
+⋮----
+bool shouldRepaint(covariant _IncomeChartPainter oldDelegate) {
 </file>
 
-<file path="lib/features/admin/presentation/pages/admin_review_page.dart">
+<file path="lib/features/admin/presentation/widgets/admin_rekap_section.dart">
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/state_views.dart';
-import '../../../catalog/data/models/ulasan_model.dart';
-import '../../../catalog/data/repositories/ulasan_repository.dart';
+import '../../../kasir/data/models/rekap_harian_model.dart';
 ⋮----
-enum _ReviewFilter { all, unreplied }
+class AdminRekapSection extends StatefulWidget {
+final List<RekapHarianModel> rekapList;
+final bool isLoading;
+final String? errorMessage;
+final VoidCallback onRetry;
+final Future<void> Function(RekapHarianModel rekap) onMarkAsRead;
 ⋮----
-class AdminReviewPage extends StatefulWidget {
-const AdminReviewPage({super.key});
+const AdminRekapSection({
+    super.key,
+    required this.rekapList,
+    required this.isLoading,
+    required this.errorMessage,
+    required this.onRetry,
+    required this.onMarkAsRead,
+  });
 ⋮----
-State<AdminReviewPage> createState() => _AdminReviewPageState();
+State<AdminRekapSection> createState() => _AdminRekapSectionState();
 ⋮----
-class _AdminReviewPageState extends State<AdminReviewPage> {
-final UlasanRepository _ulasanRepository = UlasanRepository();
+class _AdminRekapSectionState extends State<AdminRekapSection> {
+bool _sortNewestFirst = true;
 ⋮----
-bool _isLoading = true;
-bool _isBusy = false;
-String? _errorMessage;
-List<UlasanModel> _reviews = const [];
-_ReviewFilter _filter = _ReviewFilter.all;
-⋮----
-void initState() {
-⋮----
-void _onReviewsVersionChanged() {
-⋮----
-void dispose() {
-⋮----
-Future<void> _loadReviews() async {
-⋮----
-List<UlasanModel> get _filteredReviews {
-⋮----
-int get _unrepliedCount => _reviews.where((r) => !r.hasAdminReply).length;
-⋮----
-void _showSnackBar(String message, {bool isError = false}) {
-⋮----
-Future<void> _openReplySheet(UlasanModel review) async {
-⋮----
-Future<void> _confirmAndDeleteReview(UlasanModel review) async {
+List<RekapHarianModel> get _sortedRekapList {
 ⋮----
 Widget build(BuildContext context) {
 ⋮----
-class _FilterChipButton extends StatelessWidget {
-final String label;
-final bool selected;
+class _AdminRekapCard extends StatelessWidget {
+final RekapHarianModel rekap;
 final VoidCallback onTap;
 ⋮----
-const _FilterChipButton({
-    required this.label,
-    required this.selected,
+const _AdminRekapCard({
+    required this.rekap,
     required this.onTap,
   });
 ⋮----
 Widget build(BuildContext context) {
 ⋮----
-class _AdminReviewCard extends StatelessWidget {
-final UlasanModel review;
-final bool isBusy;
-final VoidCallback onReply;
-final VoidCallback onDelete;
+Future<void> showAdminRekapDetailSheet(
 ⋮----
-const _AdminReviewCard({
-    required this.review,
-    required this.isBusy,
-    required this.onReply,
-    required this.onDelete,
+class _DetailRow extends StatelessWidget {
+final String label;
+final String value;
+final bool boldValue;
+⋮----
+const _DetailRow({
+    required this.label,
+    required this.value,
+    this.boldValue = false,
   });
-⋮----
-Widget build(BuildContext context) {
-⋮----
-class _AdminReplySheet extends StatefulWidget {
-final UlasanModel review;
-final UlasanRepository ulasanRepository;
-⋮----
-const _AdminReplySheet({
-    required this.review,
-    required this.ulasanRepository,
-  });
-⋮----
-State<_AdminReplySheet> createState() => _AdminReplySheetState();
-⋮----
-class _AdminReplySheetState extends State<_AdminReplySheet> {
-final _formKey = GlobalKey<FormState>();
-late final TextEditingController _replyController;
-bool _isSaving = false;
-String? _errorMessage;
-⋮----
-void initState() {
-⋮----
-void dispose() {
-⋮----
-Future<void> _submit() async {
 ⋮----
 Widget build(BuildContext context) {
 </file>
@@ -940,6 +934,7 @@ import '../../../../core/services/supabase_service.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../data/services/auth_service.dart';
 import '../role_router.dart';
+import '../widgets/forgot_password_sheet.dart';
 import 'register_page.dart';
 ⋮----
 class LoginPage extends StatefulWidget {
@@ -960,6 +955,8 @@ void dispose() {
 void _showSnackBar(String message, {bool isError = false}) {
 ⋮----
 Future<void> _handleLogin() async {
+⋮----
+Future<void> _openForgotPasswordSheet() async {
 ⋮----
 Widget build(BuildContext context) {
 ⋮----
@@ -1135,157 +1132,6 @@ void clear() {
 List<OrderItemInput> toOrderItems() {
 </file>
 
-<file path="lib/features/cart/presentation/pages/cart_page.dart">
-import 'dart:math';
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../../../core/services/supabase_service.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/state_views.dart';
-import '../../../auth/presentation/pages/login_page.dart';
-import '../../../orders/data/repositories/pesanan_repository.dart';
-import '../../../orders/presentation/pages/payment_page.dart';
-import '../../../profile/data/models/alamat_user_model.dart';
-import '../../../profile/data/repositories/alamat_user_repository.dart';
-import '../../../profile/presentation/widgets/alamat_form_sheet.dart';
-import '../../../promo/data/models/voucher_model.dart';
-import '../../../promo/data/repositories/penggunaan_voucher_repository.dart';
-import '../../../promo/data/repositories/voucher_repository.dart';
-import '../../data/cart_service.dart';
-⋮----
-class CartPage extends StatefulWidget {
-const CartPage({super.key});
-⋮----
-State<CartPage> createState() => _CartPageState();
-⋮----
-class _CartPageState extends State<CartPage> {
-final _formKey = GlobalKey<FormState>();
-final _recipientNameController = TextEditingController();
-final _recipientPhoneController = TextEditingController();
-final _addressController = TextEditingController();
-final _voucherController = TextEditingController();
-⋮----
-final VoucherRepository _voucherRepository = VoucherRepository();
-final PenggunaanVoucherRepository _penggunaanVoucherRepository =
-PenggunaanVoucherRepository();
-final PesananRepository _pesananRepository = PesananRepository();
-final AlamatUserRepository _alamatRepository = AlamatUserRepository();
-⋮----
-VoucherModel? _appliedVoucher;
-String? _selectedPaymentMethod;
-bool _isCheckingVoucher = false;
-bool _isSubmitting = false;
-⋮----
-bool _isLoadingAddresses = false;
-List<AlamatUserModel> _savedAddresses = const [];
-AlamatUserModel? _selectedSavedAddress;
-bool _useSavedAddress = false;
-bool _saveNewAddress = false;
-⋮----
-static const int _defaultOngkir = 0;
-⋮----
-_paymentCategories = [
-⋮----
-void initState() {
-⋮----
-void dispose() {
-⋮----
-void _onCartChanged() {
-⋮----
-Future<void> _loadSavedAddresses({int? preferAddressId}) async {
-⋮----
-String? _validateVoucherEligibility({
-⋮----
-Future<void> _applyVoucher() async {
-⋮----
-Future<void> _showVoucherPickerModal() async {
-⋮----
-Future<void> _submitOrder() async {
-⋮----
-String _generateDummyPaymentCode(String method, Random rand) {
-⋮----
-void _showSnackBar(String message, {bool isError = false}) {
-⋮----
-Future<void> _showAddressPickerModal() async {
-⋮----
-InputDecoration _checkoutInputDecoration(String hint) {
-⋮----
-Widget _buildAddressModeTab({
-⋮----
-Widget _buildAddressSection() {
-⋮----
-Future<void> _showPaymentMethodModal() async {
-⋮----
-Widget build(BuildContext context) {
-⋮----
-// Voucher Box
-⋮----
-// Alamat Penerima
-⋮----
-// Metode Pembayaran
-⋮----
-// Ringkasan Pembayaran
-⋮----
-class _SummaryRow extends StatelessWidget {
-final String label;
-final String value;
-final bool isBold;
-final Color? valueColor;
-⋮----
-const _SummaryRow({
-    required this.label,
-    required this.value,
-    this.isBold = false,
-    this.valueColor,
-  });
-⋮----
-Widget build(BuildContext context) {
-</file>
-
-<file path="lib/features/catalog/data/models/produk_model.dart">
-class ProdukModel {
-final int idProduk;
-final String nama;
-final String kategori;
-final int harga;
-final int stok;
-final String? gambar;
-final String status;
-final String? deskripsi;
-final String? sku;
-final int stokMinimum;
-final String satuan;
-final double ratingRataRata;
-final int jumlahUlasan;
-final int jumlahFavorit;
-⋮----
-const ProdukModel({
-    required this.idProduk,
-    required this.nama,
-    required this.kategori,
-    required this.harga,
-    required this.stok,
-    this.gambar,
-    required this.status,
-    this.deskripsi,
-    this.sku,
-    this.stokMinimum = 5,
-    this.satuan = 'kg',
-    this.ratingRataRata = 0.0,
-    this.jumlahUlasan = 0,
-    this.jumlahFavorit = 0,
-  });
-⋮----
-bool get isAvailable => status == 'tersedia' && stok > 0;
-⋮----
-bool get isCriticalStock => stok <= stokMinimum;
-⋮----
-factory ProdukModel.fromJson(Map<String, dynamic> json) {
-⋮----
-Map<String, dynamic> toJson() {
-</file>
-
 <file path="lib/features/catalog/data/models/ulasan_model.dart">
 class UlasanModel {
 final int idUlasan;
@@ -1323,44 +1169,6 @@ bool get hasAdminReply =>
 factory UlasanModel.fromJson(Map<String, dynamic> json) {
 ⋮----
 Map<String, dynamic> toJson() {
-</file>
-
-<file path="lib/features/catalog/data/repositories/produk_repository.dart">
-import 'package:flutter/foundation.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../core/services/supabase_service.dart';
-import '../models/produk_model.dart';
-⋮----
-class ProdukRepository {
-static final ValueNotifier<int> productsVersion = ValueNotifier<int>(0);
-⋮----
-static const Set<String> allowedStatuses = {
-⋮----
-final SupabaseClient? _injectedClient;
-⋮----
-ProdukRepository({SupabaseClient? client}) : _injectedClient = client;
-⋮----
-SupabaseClient get _client => _injectedClient ?? SupabaseService.client;
-⋮----
-static const String _columns =
-⋮----
-static const String columns = _columns;
-⋮----
-static void validateProductInput({
-⋮----
-static Map<String, dynamic> _buildProductPayload({
-⋮----
-Future<List<ProdukModel>> fetchAvailableProducts({
-⋮----
-Future<List<ProdukModel>> fetchAllProducts() async {
-⋮----
-Future<List<ProdukModel>> fetchCriticalStockProducts() async {
-⋮----
-Future<ProdukModel> createProduct({
-⋮----
-Future<ProdukModel> updateProduct({
-⋮----
-Future<void> deleteProduct(int idProduk) async {
 </file>
 
 <file path="lib/features/catalog/data/repositories/ulasan_repository.dart">
@@ -1403,133 +1211,6 @@ Future<void> submitOrUpdateReview({
 Future<void> replyToReview({
 ⋮----
 Future<void> deleteReview(int idUlasan) async {
-</file>
-
-<file path="lib/features/catalog/presentation/pages/catalog_page.dart">
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/state_views.dart';
-import '../../../cart/data/cart_service.dart';
-import '../../../cart/presentation/pages/cart_page.dart';
-import '../../../wishlist/data/wishlist_service.dart';
-import '../../../wishlist/presentation/pages/wishlist_page.dart';
-import '../../../wishlist/presentation/widgets/wishlist_button.dart';
-import '../../data/models/produk_model.dart';
-import '../../data/repositories/produk_repository.dart';
-import '../widgets/product_detail_sheet.dart';
-⋮----
-class CatalogPage extends StatefulWidget {
-const CatalogPage({super.key});
-⋮----
-State<CatalogPage> createState() => _CatalogPageState();
-⋮----
-class _CatalogPageState extends State<CatalogPage> {
-final ProdukRepository _produkRepository = ProdukRepository();
-final TextEditingController _searchController = TextEditingController();
-⋮----
-bool _isLoading = true;
-String? _errorMessage;
-List<ProdukModel> _products = const [];
-String _selectedCategory = 'Semua';
-String _searchQuery = '';
-⋮----
-void initState() {
-⋮----
-void _onProductsVersionChanged() {
-⋮----
-void dispose() {
-⋮----
-Future<void> _loadProducts() async {
-⋮----
-List<String> get _categories {
-⋮----
-List<ProdukModel> get _filteredProducts {
-⋮----
-void _showProductDetailSheet(ProdukModel produk) {
-⋮----
-Widget build(BuildContext context) {
-⋮----
-// Search and Category Filters
-⋮----
-Widget _buildBody(List<ProdukModel> filtered) {
-⋮----
-class _ProductCard extends StatelessWidget {
-final ProdukModel produk;
-final VoidCallback onTap;
-⋮----
-const _ProductCard({
-    required this.produk,
-    required this.onTap,
-  });
-⋮----
-Widget build(BuildContext context) {
-</file>
-
-<file path="lib/features/catalog/presentation/widgets/product_detail_sheet.dart">
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/formatters.dart';
-import '../../../cart/data/cart_service.dart';
-import '../../../wishlist/data/wishlist_service.dart';
-import '../../../wishlist/presentation/widgets/wishlist_button.dart';
-import '../../data/models/produk_model.dart';
-import '../../data/models/ulasan_model.dart';
-import '../../data/repositories/ulasan_repository.dart';
-import 'review_form_sheet.dart';
-⋮----
-Future<void> showProductDetailSheet(
-⋮----
-class _ProductDetailSheet extends StatefulWidget {
-final ProdukModel produk;
-final ScrollController scrollController;
-final UlasanRepository ulasanRepository;
-final ScaffoldMessengerState parentMessenger;
-⋮----
-const _ProductDetailSheet({
-    required this.produk,
-    required this.scrollController,
-    required this.ulasanRepository,
-    required this.parentMessenger,
-  });
-⋮----
-State<_ProductDetailSheet> createState() => _ProductDetailSheetState();
-⋮----
-class _ProductDetailSheetState extends State<_ProductDetailSheet> {
-int _quantity = 1;
-bool _isLoadingReviews = true;
-String? _reviewsError;
-List<UlasanModel> _reviews = const [];
-int? _eligibleOrderId;
-UlasanModel? _myReview;
-⋮----
-void initState() {
-⋮----
-Future<void> _loadReviewSection() async {
-⋮----
-double get _displayAverageRating {
-⋮----
-int get _displayReviewCount {
-⋮----
-Future<void> _openReviewModal() async {
-⋮----
-Widget build(BuildContext context) {
-⋮----
-class _ReviewItemCard extends StatelessWidget {
-final UlasanModel review;
-⋮----
-const _ReviewItemCard({required this.review});
-⋮----
-Widget build(BuildContext context) {
-⋮----
-class ProductImage extends StatelessWidget {
-final String? imageUrl;
-⋮----
-const ProductImage({super.key, required this.imageUrl});
-⋮----
-Widget build(BuildContext context) {
 </file>
 
 <file path="lib/features/catalog/presentation/widgets/review_form_sheet.dart">
@@ -1663,76 +1344,193 @@ Widget _buildHowToShopSection() {
 Widget _buildStepCard({
 </file>
 
-<file path="lib/features/kasir/presentation/pages/kasir_layout.dart">
+<file path="lib/features/kasir/data/models/rekap_harian_model.dart">
+import 'dart:convert';
+⋮----
+class RekapHarianModel {
+final int idRekap;
+final String idKasir;
+final String namaKasir;
+final DateTime tanggal;
+final int totalOmzet;
+final int totalDiskon;
+final int totalPesananLunas;
+final int jumlahSelesai;
+final int jumlahDiproses;
+final int jumlahDibatalkan;
+final int totalItemTerjual;
+final Map<String, int> rincianPembayaran;
+final String? catatan;
+final bool sudahDibaca;
+final String? dibacaOleh;
+final DateTime? waktuBaca;
+final DateTime? createdAt;
+final DateTime? updatedAt;
+⋮----
+const RekapHarianModel({
+    required this.idRekap,
+    required this.idKasir,
+    required this.namaKasir,
+    required this.tanggal,
+    required this.totalOmzet,
+    required this.totalDiskon,
+    required this.totalPesananLunas,
+    required this.jumlahSelesai,
+    required this.jumlahDiproses,
+    required this.jumlahDibatalkan,
+    required this.totalItemTerjual,
+    required this.rincianPembayaran,
+    this.catatan,
+    this.sudahDibaca = false,
+    this.dibacaOleh,
+    this.waktuBaca,
+    this.createdAt,
+    this.updatedAt,
+  });
+⋮----
+static String formatSqlDate(DateTime date) {
+⋮----
+static DateTime parseSqlDate(dynamic raw) {
+⋮----
+static Map<String, int> parsePaymentBreakdown(dynamic raw) {
+⋮----
+factory RekapHarianModel.fromJson(Map<String, dynamic> json) {
+⋮----
+Map<String, dynamic> toUpsertPayload({DateTime? nowUtc}) {
+</file>
+
+<file path="lib/features/kasir/data/repositories/rekap_harian_repository.dart">
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../models/rekap_harian_model.dart';
+import '../services/rekap_calculator.dart';
+⋮----
+class RekapHarianRepository {
+final SupabaseClient? _injectedClient;
+⋮----
+RekapHarianRepository({SupabaseClient? client}) : _injectedClient = client;
+⋮----
+SupabaseClient get _client => _injectedClient ?? SupabaseService.client;
+⋮----
+static const String _columns =
+⋮----
+Future<RekapHarianModel?> fetchRekapForKasirDate({
+⋮----
+Future<List<RekapHarianModel>> fetchAllRekap() async {
+⋮----
+Stream<List<RekapHarianModel>> streamAllRekap() {
+⋮----
+Future<RekapHarianModel> submitDailyRecap({
+⋮----
+Future<void> markAsRead({
+</file>
+
+<file path="lib/features/kasir/data/services/rekap_calculator.dart">
+import '../../../orders/data/models/pesanan_model.dart';
+⋮----
+class RekapCalculationResult {
+final DateTime tanggal;
+final int totalOmzet;
+final int totalDiskon;
+final int totalPesananLunas;
+final int jumlahSelesai;
+final int jumlahDiproses;
+final int jumlahDibatalkan;
+final int totalItemTerjual;
+final Map<String, int> rincianPembayaran;
+⋮----
+const RekapCalculationResult({
+    required this.tanggal,
+    required this.totalOmzet,
+    required this.totalDiskon,
+    required this.totalPesananLunas,
+    required this.jumlahSelesai,
+    required this.jumlahDiproses,
+    required this.jumlahDibatalkan,
+    required this.totalItemTerjual,
+    required this.rincianPembayaran,
+  });
+⋮----
+int get totalPesananHariIni =>
+⋮----
+class RekapCalculator {
+RekapCalculator._();
+⋮----
+static DateTime normalizeLocalDate(DateTime date) {
+⋮----
+static bool isSameLocalDate(DateTime timestamp, DateTime targetDate) {
+⋮----
+static RekapCalculationResult calculate({
+</file>
+
+<file path="lib/features/kasir/presentation/widgets/kasir_rekap_tab.dart">
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../../../../core/services/supabase_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/state_views.dart';
-import '../../../auth/data/services/auth_service.dart';
-import '../../../main/presentation/pages/main_layout.dart';
-import '../../../orders/data/models/pesanan_model.dart';
-import '../../../orders/data/repositories/pesanan_repository.dart';
-import '../../../profile/data/models/user_model.dart';
+import '../../data/models/rekap_harian_model.dart';
+import '../../data/services/rekap_calculator.dart';
 ⋮----
-class KasirLayout extends StatefulWidget {
-const KasirLayout({super.key});
+class KasirRekapTab extends StatelessWidget {
+final DateTime selectedDate;
+final RekapCalculationResult summary;
+final RekapHarianModel? submittedRekap;
+final bool isLoadingRekap;
+final bool isSubmitting;
+final String? rekapError;
+final TextEditingController noteController;
+final Future<void> Function() onRefresh;
+final VoidCallback onPickDate;
+final VoidCallback onSubmit;
 ⋮----
-State<KasirLayout> createState() => _KasirLayoutState();
-⋮----
-class _KasirLayoutState extends State<KasirLayout> {
-final AuthService _authService = AuthService();
-final PesananRepository _pesananRepository = PesananRepository();
-⋮----
-int _currentIndex = 0;
-bool _isLoading = true;
-bool _isUpdatingOrder = false;
-bool _isSigningOut = false;
-String? _errorMessage;
-⋮----
-UserModel? _kasirProfile;
-List<PesananModel> _orders = const [];
-⋮----
-static const List<String> _tabTitles = [
-⋮----
-void initState() {
-⋮----
-Future<void> _loadKasirData() async {
-⋮----
-Future<void> _handleSignOut() async {
-⋮----
-String? get _currentUserId => SupabaseService.client.auth.currentUser?.id;
-⋮----
-Future<void> _confirmAndUpdateOrderStatus({
-⋮----
-void _showSnackBar(String message, {bool isError = false}) {
-⋮----
-String _statusLabel(String status) {
-⋮----
-Color _statusColor(String status) {
-⋮----
-String get _kasirName {
-⋮----
-String get _kasirEmail {
+const KasirRekapTab({
+    super.key,
+    required this.selectedDate,
+    required this.summary,
+    required this.submittedRekap,
+    required this.isLoadingRekap,
+    required this.isSubmitting,
+    required this.rekapError,
+    required this.noteController,
+    required this.onRefresh,
+    required this.onPickDate,
+    required this.onSubmit,
+  });
 ⋮----
 Widget build(BuildContext context) {
 ⋮----
-Widget _buildIncomingOrdersTab() {
+Widget _buildDateAndStatusCard() {
 ⋮----
-Widget _buildTrackingTab() {
+Widget _buildStatusBreakdownCard() {
 ⋮----
-Widget _buildOrderCard({
+Widget _buildPaymentBreakdownCard(List<MapEntry<String, int>> entries) {
 ⋮----
-Widget _buildKasirProfileTab() {
+Widget _buildNoteCard() {
 ⋮----
-class _KasirInfoRow extends StatelessWidget {
+class _RekapMetricCard extends StatelessWidget {
 final String label;
 final String value;
+final bool highlight;
 ⋮----
-const _KasirInfoRow({
+const _RekapMetricCard({
     required this.label,
     required this.value,
+    this.highlight = false,
+  });
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _StatusCountTile extends StatelessWidget {
+final String label;
+final int count;
+final Color color;
+final Color bgColor;
+⋮----
+const _StatusCountTile({
+    required this.label,
+    required this.count,
+    required this.color,
+    required this.bgColor,
   });
 ⋮----
 Widget build(BuildContext context) {
@@ -1948,144 +1746,6 @@ Future<SuratJalanModel?> fetchByOrderId(int idPesanan) async {
 Future<SuratJalanModel> createSuratJalan({
 </file>
 
-<file path="lib/features/orders/presentation/pages/orders_page.dart">
-import 'dart:async';
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../core/services/supabase_service.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/state_views.dart';
-import '../../../auth/presentation/pages/login_page.dart';
-import '../../../catalog/data/models/ulasan_model.dart';
-import '../../../catalog/data/repositories/ulasan_repository.dart';
-import '../../../catalog/presentation/widgets/review_form_sheet.dart';
-import '../../data/models/detail_pesanan_model.dart';
-import '../../data/models/pesanan_model.dart';
-import '../../data/repositories/pesanan_repository.dart';
-import 'payment_page.dart';
-⋮----
-class OrdersPage extends StatefulWidget {
-final VoidCallback? onExploreCatalog;
-⋮----
-const OrdersPage({
-    super.key,
-    this.onExploreCatalog,
-  });
-⋮----
-State<OrdersPage> createState() => _OrdersPageState();
-⋮----
-class _OrdersPageState extends State<OrdersPage> {
-final PesananRepository _pesananRepository = PesananRepository();
-final UlasanRepository _ulasanRepository = UlasanRepository();
-⋮----
-StreamSubscription<AuthState>? _authSubscription;
-User? _currentUser;
-bool _isLoading = false;
-bool _isUpdatingOrder = false;
-String? _errorMessage;
-List<PesananModel> _orders = const [];
-Map<int, UlasanModel> _userReviewsByProduct = const {};
-⋮----
-void initState() {
-⋮----
-void _onOrdersVersionChanged() {
-⋮----
-void dispose() {
-⋮----
-Future<void> _loadOrders() async {
-⋮----
-Widget build(BuildContext context) {
-⋮----
-Widget _buildAuthenticatedBody() {
-⋮----
-Future<void> _openReviewSheet(
-⋮----
-Future<void> _confirmReceiveOrder(PesananModel order) async {
-⋮----
-Future<void> _confirmDeleteOrder(PesananModel order) async {
-⋮----
-Future<bool?> _showConfirmDialog({
-⋮----
-void _showSnackBar(String message, {bool isError = false}) {
-⋮----
-class _OrderCard extends StatelessWidget {
-final PesananModel order;
-final bool isBusy;
-final Map<int, UlasanModel> userReviewsByProduct;
-final VoidCallback onConfirmReceived;
-final VoidCallback onDelete;
-⋮----
-onReviewProduct;
-⋮----
-const _OrderCard({
-    required this.order,
-    required this.isBusy,
-    required this.userReviewsByProduct,
-    required this.onConfirmReceived,
-    required this.onDelete,
-    required this.onReviewProduct,
-  });
-⋮----
-({String label, Color color}) _statusMeta(String status) {
-⋮----
-Widget build(BuildContext context) {
-</file>
-
-<file path="lib/features/orders/presentation/pages/payment_page.dart">
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/formatters.dart';
-import '../../../main/presentation/pages/main_layout.dart';
-import '../../data/models/pesanan_model.dart';
-import '../../data/repositories/pesanan_repository.dart';
-import '../widgets/payment_success_dialog.dart';
-⋮----
-class PaymentPage extends StatefulWidget {
-final PesananModel order;
-⋮----
-const PaymentPage({
-    super.key,
-    required this.order,
-  });
-⋮----
-State<PaymentPage> createState() => _PaymentPageState();
-⋮----
-class _PaymentPageState extends State<PaymentPage> {
-final PesananRepository _pesananRepository = PesananRepository();
-bool _isConfirming = false;
-⋮----
-bool get _isQris {
-⋮----
-Future<void> _copyCode(String code) async {
-⋮----
-Future<void> _confirmPayment() async {
-⋮----
-void _showSnackBar(String message, {bool isError = false}) {
-⋮----
-Widget build(BuildContext context) {
-⋮----
-Widget _buildQrisSection(String referenceCode) {
-⋮----
-Widget _buildTransferSection(String method, String accountNumber) {
-⋮----
-class _PaymentInfoRow extends StatelessWidget {
-final String label;
-final String value;
-final Color? valueColor;
-⋮----
-const _PaymentInfoRow({
-    required this.label,
-    required this.value,
-    this.valueColor,
-  });
-⋮----
-Widget build(BuildContext context) {
-</file>
-
 <file path="lib/features/orders/presentation/widgets/payment_success_dialog.dart">
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -2244,117 +1904,6 @@ Future<UserModel> createStaffAccount({
 Future<UserModel> updateStaffAccount({
 ⋮----
 Future<void> updateStaffPassword({
-</file>
-
-<file path="lib/features/profile/presentation/pages/alamat_list_page.dart">
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/state_views.dart';
-import '../../data/models/alamat_user_model.dart';
-import '../../data/repositories/alamat_user_repository.dart';
-import '../widgets/alamat_form_sheet.dart';
-⋮----
-class AlamatListPage extends StatefulWidget {
-const AlamatListPage({super.key});
-⋮----
-State<AlamatListPage> createState() => _AlamatListPageState();
-⋮----
-class _AlamatListPageState extends State<AlamatListPage> {
-final AlamatUserRepository _alamatRepository = AlamatUserRepository();
-⋮----
-bool _isLoading = true;
-bool _isMutating = false;
-String? _errorMessage;
-List<AlamatUserModel> _addresses = const [];
-⋮----
-void initState() {
-⋮----
-Future<void> _loadAddresses() async {
-⋮----
-void _showSnackBar(String message, {bool isError = false}) {
-⋮----
-Future<void> _openForm({AlamatUserModel? initialAddress}) async {
-⋮----
-Future<void> _setPrimary(AlamatUserModel address) async {
-⋮----
-Future<void> _confirmDelete(AlamatUserModel address) async {
-⋮----
-Widget build(BuildContext context) {
-⋮----
-Widget _buildBody() {
-⋮----
-Widget _buildAddressCard(AlamatUserModel address) {
-</file>
-
-<file path="lib/features/profile/presentation/pages/profile_page.dart">
-import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../../core/services/supabase_service.dart';
-import '../../../../core/theme/app_theme.dart';
-import '../../../../core/utils/formatters.dart';
-import '../../../../core/widgets/state_views.dart';
-import '../../../auth/presentation/pages/login_page.dart';
-import '../../../main/presentation/pages/main_layout.dart';
-import '../../../wishlist/data/wishlist_service.dart';
-import '../../../wishlist/presentation/pages/wishlist_page.dart';
-import '../../data/models/alamat_user_model.dart';
-import '../../data/models/user_model.dart';
-import '../../data/repositories/alamat_user_repository.dart';
-import '../../data/repositories/user_repository.dart';
-import 'alamat_list_page.dart';
-⋮----
-class ProfilePage extends StatefulWidget {
-const ProfilePage({super.key});
-⋮----
-State<ProfilePage> createState() => _ProfilePageState();
-⋮----
-class _ProfilePageState extends State<ProfilePage> {
-final UserRepository _userRepository = UserRepository();
-final AlamatUserRepository _alamatRepository = AlamatUserRepository();
-⋮----
-bool _isLoading = true;
-bool _isSigningOut = false;
-bool _isUpdatingName = false;
-UserModel? _profile;
-List<AlamatUserModel> _addresses = const [];
-String? _errorMessage;
-⋮----
-void initState() {
-⋮----
-UserModel? _buildFallbackProfile() {
-⋮----
-Future<void> _loadProfile() async {
-⋮----
-Future<void> _reloadAddresses() async {
-⋮----
-Future<void> _openAlamatList() async {
-⋮----
-Future<void> _showEditNameDialog() async {
-⋮----
-Future<void> _handleSignOut() async {
-⋮----
-Widget build(BuildContext context) {
-⋮----
-Widget _buildBody() {
-⋮----
-// Header Card
-⋮----
-// Account Details Card
-⋮----
-// Favorit / Wishlist Card
-⋮----
-// Alamat Pengiriman Card
-⋮----
-// Keluar Button
-⋮----
-Widget _buildWishlistCard() {
-⋮----
-Widget _buildAlamatCard() {
-⋮----
-Widget _buildInfoRow({
 </file>
 
 <file path="lib/features/profile/presentation/widgets/alamat_form_sheet.dart">
@@ -2526,6 +2075,1282 @@ Future<bool> smartDeleteVoucher(String kodeVoucher) async {
 Future<VoucherModel> incrementUsage(String kodeVoucher) async {
 </file>
 
+<file path="lib/features/wishlist/data/repositories/wishlist_repository.dart">
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../catalog/data/models/produk_model.dart';
+import '../../../catalog/data/repositories/produk_repository.dart';
+⋮----
+class WishlistRepository {
+final SupabaseClient? _injectedClient;
+⋮----
+WishlistRepository({SupabaseClient? client}) : _injectedClient = client;
+⋮----
+SupabaseClient get _client => _injectedClient ?? SupabaseService.client;
+⋮----
+String? get currentUserId => _client.auth.currentUser?.id;
+⋮----
+Future<Set<int>> fetchFavoriteProductIds() async {
+⋮----
+Future<List<ProdukModel>> fetchWishlistProducts() async {
+⋮----
+Future<void> addFavorite(int idProduk) async {
+⋮----
+Future<void> removeFavorite(int idProduk) async {
+</file>
+
+<file path="lib/features/wishlist/data/wishlist_service.dart">
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../catalog/data/models/produk_model.dart';
+import 'repositories/wishlist_repository.dart';
+⋮----
+class WishlistService extends ChangeNotifier {
+WishlistService._() : _repository = WishlistRepository();
+⋮----
+WishlistService.forTest({WishlistRepository? repository})
+⋮----
+static final WishlistService instance = WishlistService._();
+⋮----
+final WishlistRepository _repository;
+final Set<int> _favoriteIds = {};
+final Map<int, int> _countDeltas = {};
+⋮----
+bool _isLoaded = false;
+bool _isLoading = false;
+StreamSubscription<AuthState>? _authSubscription;
+⋮----
+Set<int> get favoriteIds => Set.unmodifiable(_favoriteIds);
+⋮----
+int get count => _favoriteIds.length;
+⋮----
+bool get isLoaded => _isLoaded;
+⋮----
+bool get isLoading => _isLoading;
+⋮----
+bool isFavorite(int idProduk) => _favoriteIds.contains(idProduk);
+⋮----
+int displayFavoriteCount(ProdukModel produk) {
+⋮----
+void bindAuthState() {
+⋮----
+Future<void> ensureLoaded() async {
+⋮----
+Future<void> loadFavorites() async {
+⋮----
+// Keep existing state if background sync fails.
+⋮----
+void clearCountDeltas() {
+⋮----
+void clear() {
+⋮----
+/// Optimistically toggles [idProduk] in the user's wishlist.
+/// Returns `true` if now favorited, `false` if removed.
+/// Reverts local state and rethrows if the remote write fails.
+Future<bool> toggleFavorite(int idProduk) async {
+⋮----
+void dispose() {
+</file>
+
+<file path="lib/features/wishlist/presentation/pages/wishlist_page.dart">
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/state_views.dart';
+import '../../../auth/presentation/pages/login_page.dart';
+import '../../../cart/data/cart_service.dart';
+import '../../../catalog/data/models/produk_model.dart';
+import '../../../catalog/presentation/widgets/product_detail_sheet.dart';
+import '../../data/repositories/wishlist_repository.dart';
+import '../../data/wishlist_service.dart';
+import '../widgets/wishlist_button.dart';
+⋮----
+class WishlistPage extends StatefulWidget {
+const WishlistPage({super.key});
+⋮----
+State<WishlistPage> createState() => _WishlistPageState();
+⋮----
+class _WishlistPageState extends State<WishlistPage> {
+final WishlistRepository _repository = WishlistRepository();
+⋮----
+bool _isLoading = true;
+String? _errorMessage;
+List<ProdukModel> _products = const [];
+⋮----
+void initState() {
+⋮----
+void dispose() {
+⋮----
+void _onWishlistChanged() {
+⋮----
+Future<void> _loadWishlist() async {
+⋮----
+void _addToCart(ProdukModel produk) {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+Widget _buildBody() {
+⋮----
+class _WishlistItemCard extends StatelessWidget {
+final ProdukModel produk;
+final VoidCallback onTap;
+final VoidCallback onAddToCart;
+⋮----
+const _WishlistItemCard({
+    required this.produk,
+    required this.onTap,
+    required this.onAddToCart,
+  });
+⋮----
+String? get _unavailableLabel {
+⋮----
+Widget build(BuildContext context) {
+</file>
+
+<file path="lib/features/wishlist/presentation/widgets/wishlist_button.dart">
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../auth/presentation/pages/login_page.dart';
+import '../../data/wishlist_service.dart';
+⋮----
+class WishlistButton extends StatefulWidget {
+final int idProduk;
+final double iconSize;
+final bool showBackground;
+final WishlistService? service;
+final ScaffoldMessengerState? messenger;
+final VoidCallback? onChanged;
+⋮----
+const WishlistButton({
+    super.key,
+    required this.idProduk,
+    this.iconSize = 20,
+    this.showBackground = true,
+    this.service,
+    this.messenger,
+    this.onChanged,
+  });
+⋮----
+State<WishlistButton> createState() => _WishlistButtonState();
+⋮----
+class _WishlistButtonState extends State<WishlistButton> {
+double _scale = 1.0;
+⋮----
+WishlistService get _service => widget.service ?? WishlistService.instance;
+⋮----
+void _triggerScalePulse() {
+⋮----
+void _showGuestPrompt(BuildContext context) {
+⋮----
+Future<void> _handleTap(BuildContext context) async {
+⋮----
+Widget build(BuildContext context) {
+</file>
+
+<file path="lib/features/admin/presentation/pages/admin_layout.dart">
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/staff_top_header.dart';
+import '../../../../core/widgets/state_views.dart';
+import '../../../auth/data/models/password_reset_request_model.dart';
+import '../../../auth/data/repositories/password_reset_repository.dart';
+import '../../../auth/data/services/auth_service.dart';
+import '../../../catalog/data/models/produk_model.dart';
+import '../../../catalog/data/repositories/produk_repository.dart';
+import '../../../kasir/data/models/rekap_harian_model.dart';
+import '../../../kasir/data/repositories/rekap_harian_repository.dart';
+import '../../../main/presentation/pages/main_layout.dart';
+import '../../../profile/data/models/user_model.dart';
+import '../../../profile/data/repositories/user_repository.dart';
+import '../../../promo/data/models/voucher_model.dart';
+import '../../../promo/data/repositories/voucher_repository.dart';
+import '../widgets/admin_income_chart.dart';
+import '../widgets/admin_rekap_section.dart';
+import '../widgets/produk_form_sheet.dart';
+import '../widgets/staff_form_sheet.dart';
+import '../widgets/voucher_form_sheet.dart';
+import 'admin_review_page.dart';
+⋮----
+enum _AdminProductFilter { all, available, lowStock, outOfStock }
+⋮----
+class AdminLayout extends StatefulWidget {
+const AdminLayout({super.key});
+⋮----
+State<AdminLayout> createState() => _AdminLayoutState();
+⋮----
+class _AdminLayoutState extends State<AdminLayout> with WidgetsBindingObserver {
+final AuthService _authService = AuthService();
+final ProdukRepository _produkRepository = ProdukRepository();
+final VoucherRepository _voucherRepository = VoucherRepository();
+final UserRepository _userRepository = UserRepository();
+final RekapHarianRepository _rekapRepository = RekapHarianRepository();
+final PasswordResetRepository _passwordResetRepository =
+PasswordResetRepository();
+final TextEditingController _productSearchController =
+TextEditingController();
+⋮----
+StreamSubscription<List<RekapHarianModel>>? _rekapSubscription;
+⋮----
+_passwordResetSubscription;
+final ValueNotifier<int> _dataRevision = ValueNotifier<int>(0);
+⋮----
+int _currentIndex = 0;
+_AdminProductFilter _productFilter = _AdminProductFilter.all;
+String _productSearchQuery = '';
+bool _isLoading = true;
+bool _isLoadingRekap = true;
+bool _isLoadingResetRequests = true;
+bool _isSigningOut = false;
+bool _isDeletingProduct = false;
+bool _isDeletingVoucher = false;
+bool _isUpdatingStaff = false;
+bool _isProcessingResetRequest = false;
+String? _errorMessage;
+String? _rekapErrorMessage;
+String? _resetRequestsErrorMessage;
+⋮----
+UserModel? _adminProfile;
+List<ProdukModel> _products = const [];
+List<VoucherModel> _vouchers = const [];
+List<UserModel> _staffAccounts = const [];
+List<RekapHarianModel> _rekapList = const [];
+List<PasswordResetRequestModel> _passwordResetRequests = const [];
+⋮----
+static const List<String> _tabTitles = [
+⋮----
+static const List<IconData> _tabIcons = [
+⋮----
+void initState() {
+⋮----
+void dispose() {
+⋮----
+void didChangeAppLifecycleState(AppLifecycleState state) {
+⋮----
+void _subscribeRekapStream() {
+⋮----
+void _subscribePasswordResetStream() {
+⋮----
+Future<void> _refreshPasswordResetRequests() async {
+⋮----
+Future<void> _refreshRekapList() async {
+⋮----
+Future<void> _markRekapAsRead(RekapHarianModel rekap) async {
+⋮----
+Future<void> _loadDashboardData() async {
+⋮----
+Future<void> _handleSignOut() async {
+⋮----
+Future<void> _openCreateProduct() async {
+⋮----
+Future<void> _openEditProduct(ProdukModel produk) async {
+⋮----
+Future<void> _confirmAndDeleteProduct(ProdukModel produk) async {
+⋮----
+String? get _currentUserId => SupabaseService.client.auth.currentUser?.id;
+⋮----
+Future<void> _openCreateStaff() async {
+⋮----
+Future<void> _openEditStaff(UserModel staff) async {
+⋮----
+Future<void> _openChangePasswordDialog({
+⋮----
+Future<void> _confirmAndToggleStaffStatus(UserModel staff) async {
+⋮----
+void _showSnackBar(String message, {bool isError = false}) {
+⋮----
+String get _adminName {
+⋮----
+String get _adminEmail {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+Widget _buildBadgedNavIcon({
+⋮----
+Widget? _buildFloatingActionButton() {
+⋮----
+Widget _buildSummaryTab() {
+⋮----
+Widget _buildLowStockAlertCard(List<ProdukModel> criticalProducts) {
+⋮----
+Widget _buildRekapTab() {
+⋮----
+Widget _buildMoreTab() {
+⋮----
+void _openVouchersPage() {
+⋮----
+void _openStaffPage() {
+⋮----
+void _openReviewsPage() {
+⋮----
+void _openPasswordResetRequestsPage() {
+⋮----
+Future<void> _confirmAndHandleResetRequest(
+⋮----
+({String label, Color bgColor, Color textColor}) _resetStatusStyle(
+⋮----
+Widget _buildPasswordResetRequestsBody(BuildContext pageContext) {
+⋮----
+void _resetProductFilters() {
+⋮----
+bool _matchesProductFilter(ProdukModel produk, _AdminProductFilter filter) {
+⋮----
+Widget _buildProductsTab() {
+⋮----
+Widget _buildProductThumbFallback() {
+⋮----
+Future<void> _openCreateVoucher() async {
+⋮----
+Future<void> _openEditVoucher(VoucherModel voucher) async {
+⋮----
+Future<void> _confirmDeleteVoucher(VoucherModel voucher) async {
+⋮----
+Widget _buildVouchersTab() {
+⋮----
+Widget _buildStaffTab() {
+⋮----
+class _ChangePasswordDialog extends StatefulWidget {
+final String displayName;
+final Future<void> Function(String newPassword) onSubmit;
+⋮----
+const _ChangePasswordDialog({
+    required this.displayName,
+    required this.onSubmit,
+  });
+⋮----
+State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+⋮----
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+final _formKey = GlobalKey<FormState>();
+final _passwordController = TextEditingController();
+bool _obscure = true;
+bool _isSaving = false;
+String? _error;
+⋮----
+void dispose() {
+⋮----
+Future<void> _submit() async {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _MetricCard extends StatelessWidget {
+final String label;
+final String value;
+final String caption;
+⋮----
+const _MetricCard({
+    required this.label,
+    required this.value,
+    required this.caption,
+  });
+⋮----
+Widget build(BuildContext context) {
+⋮----
+PreferredSizeWidget _buildSubPageAppBar(String title) {
+⋮----
+class _AdminSubPageScaffold extends StatelessWidget {
+final String title;
+final Listenable revision;
+final WidgetBuilder bodyBuilder;
+final Widget? floatingActionButton;
+⋮----
+const _AdminSubPageScaffold({
+    required this.title,
+    required this.revision,
+    required this.bodyBuilder,
+    this.floatingActionButton,
+  });
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _HubMenuTile extends StatelessWidget {
+final IconData icon;
+final Color iconColor;
+final Color? iconBgColor;
+final String title;
+final Color titleColor;
+final String subtitle;
+final String? badgeText;
+final Widget? trailing;
+final VoidCallback? onTap;
+⋮----
+const _HubMenuTile({
+    required this.icon,
+    this.iconColor = AppTheme.primaryDarkColor,
+    this.iconBgColor,
+    required this.title,
+    this.titleColor = AppTheme.textPrimaryColor,
+    required this.subtitle,
+    this.badgeText,
+    this.trailing,
+    required this.onTap,
+  });
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _AdminFilterChipButton extends StatelessWidget {
+final String label;
+final bool selected;
+final VoidCallback onTap;
+⋮----
+const _AdminFilterChipButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+⋮----
+Widget build(BuildContext context) {
+</file>
+
+<file path="lib/features/admin/presentation/pages/admin_review_page.dart">
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/state_views.dart';
+import '../../../catalog/data/models/ulasan_model.dart';
+import '../../../catalog/data/repositories/ulasan_repository.dart';
+⋮----
+enum _ReviewFilter { all, unreplied }
+⋮----
+class AdminReviewPage extends StatefulWidget {
+const AdminReviewPage({super.key});
+⋮----
+State<AdminReviewPage> createState() => _AdminReviewPageState();
+⋮----
+class _AdminReviewPageState extends State<AdminReviewPage> {
+final UlasanRepository _ulasanRepository = UlasanRepository();
+⋮----
+bool _isLoading = true;
+bool _isBusy = false;
+String? _errorMessage;
+List<UlasanModel> _reviews = const [];
+_ReviewFilter _filter = _ReviewFilter.all;
+⋮----
+void initState() {
+⋮----
+void _onReviewsVersionChanged() {
+⋮----
+void dispose() {
+⋮----
+Future<void> _loadReviews() async {
+⋮----
+List<UlasanModel> get _filteredReviews {
+⋮----
+int get _unrepliedCount => _reviews.where((r) => !r.hasAdminReply).length;
+⋮----
+void _showSnackBar(String message, {bool isError = false}) {
+⋮----
+Future<void> _openReplySheet(UlasanModel review) async {
+⋮----
+Future<void> _confirmAndDeleteReview(UlasanModel review) async {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _FilterChipButton extends StatelessWidget {
+final String label;
+final bool selected;
+final VoidCallback onTap;
+⋮----
+const _FilterChipButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _AdminReviewCard extends StatelessWidget {
+final UlasanModel review;
+final bool isBusy;
+final VoidCallback onReply;
+final VoidCallback onDelete;
+⋮----
+const _AdminReviewCard({
+    required this.review,
+    required this.isBusy,
+    required this.onReply,
+    required this.onDelete,
+  });
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _AdminReplySheet extends StatefulWidget {
+final UlasanModel review;
+final UlasanRepository ulasanRepository;
+⋮----
+const _AdminReplySheet({
+    required this.review,
+    required this.ulasanRepository,
+  });
+⋮----
+State<_AdminReplySheet> createState() => _AdminReplySheetState();
+⋮----
+class _AdminReplySheetState extends State<_AdminReplySheet> {
+final _formKey = GlobalKey<FormState>();
+late final TextEditingController _replyController;
+bool _isSaving = false;
+String? _errorMessage;
+⋮----
+void initState() {
+⋮----
+void dispose() {
+⋮----
+Future<void> _submit() async {
+⋮----
+Widget build(BuildContext context) {
+</file>
+
+<file path="lib/features/cart/presentation/pages/cart_page.dart">
+import 'dart:math';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/state_views.dart';
+import '../../../auth/presentation/pages/login_page.dart';
+import '../../../orders/data/repositories/pesanan_repository.dart';
+import '../../../orders/presentation/pages/payment_page.dart';
+import '../../../profile/data/models/alamat_user_model.dart';
+import '../../../profile/data/repositories/alamat_user_repository.dart';
+import '../../../profile/presentation/widgets/alamat_form_sheet.dart';
+import '../../../promo/data/models/voucher_model.dart';
+import '../../../promo/data/repositories/penggunaan_voucher_repository.dart';
+import '../../../promo/data/repositories/voucher_repository.dart';
+import '../../data/cart_service.dart';
+⋮----
+class CartPage extends StatefulWidget {
+const CartPage({super.key});
+⋮----
+State<CartPage> createState() => _CartPageState();
+⋮----
+class _CartPageState extends State<CartPage> {
+final _formKey = GlobalKey<FormState>();
+final _recipientNameController = TextEditingController();
+final _recipientPhoneController = TextEditingController();
+final _addressController = TextEditingController();
+final _voucherController = TextEditingController();
+⋮----
+final VoucherRepository _voucherRepository = VoucherRepository();
+final PenggunaanVoucherRepository _penggunaanVoucherRepository =
+PenggunaanVoucherRepository();
+final PesananRepository _pesananRepository = PesananRepository();
+final AlamatUserRepository _alamatRepository = AlamatUserRepository();
+⋮----
+VoucherModel? _appliedVoucher;
+String? _selectedPaymentMethod;
+bool _isCheckingVoucher = false;
+bool _isSubmitting = false;
+⋮----
+bool _isLoadingAddresses = false;
+List<AlamatUserModel> _savedAddresses = const [];
+AlamatUserModel? _selectedSavedAddress;
+bool _useSavedAddress = false;
+bool _saveNewAddress = false;
+⋮----
+static const int _defaultOngkir = 0;
+⋮----
+_paymentCategories = [
+⋮----
+void initState() {
+⋮----
+void dispose() {
+⋮----
+void _onCartChanged() {
+⋮----
+Future<void> _loadSavedAddresses({int? preferAddressId}) async {
+⋮----
+String? _validateVoucherEligibility({
+⋮----
+Future<void> _applyVoucher() async {
+⋮----
+Future<void> _showVoucherPickerModal() async {
+⋮----
+Future<void> _submitOrder() async {
+⋮----
+String _generateDummyPaymentCode(String method, Random rand) {
+⋮----
+void _showSnackBar(String message, {bool isError = false}) {
+⋮----
+Future<void> _showAddressPickerModal() async {
+⋮----
+InputDecoration _checkoutInputDecoration(String hint) {
+⋮----
+Widget _buildAddressModeTab({
+⋮----
+Widget _buildAddressSection() {
+⋮----
+Future<void> _showPaymentMethodModal() async {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+// Voucher Box
+⋮----
+// Alamat Penerima
+⋮----
+// Metode Pembayaran
+⋮----
+// Ringkasan Pembayaran
+⋮----
+class _SummaryRow extends StatelessWidget {
+final String label;
+final String value;
+final bool isBold;
+final Color? valueColor;
+⋮----
+const _SummaryRow({
+    required this.label,
+    required this.value,
+    this.isBold = false,
+    this.valueColor,
+  });
+⋮----
+Widget build(BuildContext context) {
+</file>
+
+<file path="lib/features/catalog/data/models/produk_model.dart">
+class ProdukModel {
+final int idProduk;
+final String nama;
+final String kategori;
+final int harga;
+final int stok;
+final String? gambar;
+final String status;
+final String? deskripsi;
+final String? sku;
+final int stokMinimum;
+final String satuan;
+final double ratingRataRata;
+final int jumlahUlasan;
+final int jumlahFavorit;
+⋮----
+const ProdukModel({
+    required this.idProduk,
+    required this.nama,
+    required this.kategori,
+    required this.harga,
+    required this.stok,
+    this.gambar,
+    required this.status,
+    this.deskripsi,
+    this.sku,
+    this.stokMinimum = 5,
+    this.satuan = 'kg',
+    this.ratingRataRata = 0.0,
+    this.jumlahUlasan = 0,
+    this.jumlahFavorit = 0,
+  });
+⋮----
+bool get isAvailable => status == 'tersedia' && stok > 0;
+⋮----
+bool get isCriticalStock => stok <= stokMinimum;
+⋮----
+factory ProdukModel.fromJson(Map<String, dynamic> json) {
+⋮----
+Map<String, dynamic> toJson() {
+</file>
+
+<file path="lib/features/catalog/data/repositories/produk_repository.dart">
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../models/produk_model.dart';
+⋮----
+class ProdukRepository {
+static final ValueNotifier<int> productsVersion = ValueNotifier<int>(0);
+⋮----
+static const Set<String> allowedStatuses = {
+⋮----
+final SupabaseClient? _injectedClient;
+⋮----
+ProdukRepository({SupabaseClient? client}) : _injectedClient = client;
+⋮----
+SupabaseClient get _client => _injectedClient ?? SupabaseService.client;
+⋮----
+static const String _columns =
+⋮----
+static const String columns = _columns;
+⋮----
+static void validateProductInput({
+⋮----
+static Map<String, dynamic> _buildProductPayload({
+⋮----
+Future<List<ProdukModel>> fetchAvailableProducts({
+⋮----
+Future<List<ProdukModel>> fetchAllProducts() async {
+⋮----
+Future<List<ProdukModel>> fetchCriticalStockProducts() async {
+⋮----
+Future<ProdukModel> createProduct({
+⋮----
+Future<ProdukModel> updateProduct({
+⋮----
+Future<void> deleteProduct(int idProduk) async {
+</file>
+
+<file path="lib/features/catalog/presentation/pages/catalog_page.dart">
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/state_views.dart';
+import '../../../cart/data/cart_service.dart';
+import '../../../cart/presentation/pages/cart_page.dart';
+import '../../../wishlist/data/wishlist_service.dart';
+import '../../../wishlist/presentation/pages/wishlist_page.dart';
+import '../../../wishlist/presentation/widgets/wishlist_button.dart';
+import '../../data/models/produk_model.dart';
+import '../../data/repositories/produk_repository.dart';
+import '../widgets/product_detail_sheet.dart';
+⋮----
+class CatalogPage extends StatefulWidget {
+const CatalogPage({super.key});
+⋮----
+State<CatalogPage> createState() => _CatalogPageState();
+⋮----
+class _CatalogPageState extends State<CatalogPage> {
+final ProdukRepository _produkRepository = ProdukRepository();
+final TextEditingController _searchController = TextEditingController();
+⋮----
+bool _isLoading = true;
+String? _errorMessage;
+List<ProdukModel> _products = const [];
+String _selectedCategory = 'Semua';
+String _searchQuery = '';
+⋮----
+void initState() {
+⋮----
+void _onProductsVersionChanged() {
+⋮----
+void dispose() {
+⋮----
+Future<void> _loadProducts() async {
+⋮----
+List<String> get _categories {
+⋮----
+List<ProdukModel> get _filteredProducts {
+⋮----
+void _showProductDetailSheet(ProdukModel produk) {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+// Search and Category Filters
+⋮----
+Widget _buildBody(List<ProdukModel> filtered) {
+⋮----
+class _ProductCard extends StatelessWidget {
+final ProdukModel produk;
+final VoidCallback onTap;
+⋮----
+const _ProductCard({
+    required this.produk,
+    required this.onTap,
+  });
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _QuickCartAction extends StatelessWidget {
+final ProdukModel produk;
+final int qty;
+⋮----
+const _QuickCartAction({
+    required this.produk,
+    required this.qty,
+  });
+⋮----
+Widget build(BuildContext context) {
+⋮----
+Widget _buildAddButton() {
+⋮----
+Widget _buildStepper() {
+</file>
+
+<file path="lib/features/catalog/presentation/widgets/product_detail_sheet.dart">
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../cart/data/cart_service.dart';
+import '../../../wishlist/data/wishlist_service.dart';
+import '../../../wishlist/presentation/widgets/wishlist_button.dart';
+import '../../data/models/produk_model.dart';
+import '../../data/models/ulasan_model.dart';
+import '../../data/repositories/ulasan_repository.dart';
+import 'review_form_sheet.dart';
+⋮----
+Future<void> showProductDetailSheet(
+⋮----
+class _ProductDetailSheet extends StatefulWidget {
+final ProdukModel produk;
+final ScrollController scrollController;
+final UlasanRepository ulasanRepository;
+final ScaffoldMessengerState parentMessenger;
+⋮----
+const _ProductDetailSheet({
+    required this.produk,
+    required this.scrollController,
+    required this.ulasanRepository,
+    required this.parentMessenger,
+  });
+⋮----
+State<_ProductDetailSheet> createState() => _ProductDetailSheetState();
+⋮----
+class _ProductDetailSheetState extends State<_ProductDetailSheet> {
+int _quantity = 1;
+bool _isLoadingReviews = true;
+String? _reviewsError;
+List<UlasanModel> _reviews = const [];
+int? _eligibleOrderId;
+UlasanModel? _myReview;
+⋮----
+void initState() {
+⋮----
+Future<void> _loadReviewSection() async {
+⋮----
+double get _displayAverageRating {
+⋮----
+int get _displayReviewCount {
+⋮----
+Future<void> _openReviewModal() async {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _ReviewItemCard extends StatelessWidget {
+final UlasanModel review;
+⋮----
+const _ReviewItemCard({required this.review});
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class ProductImage extends StatelessWidget {
+final String? imageUrl;
+⋮----
+const ProductImage({super.key, required this.imageUrl});
+⋮----
+Widget build(BuildContext context) {
+</file>
+
+<file path="lib/features/kasir/presentation/pages/kasir_layout.dart">
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/staff_top_header.dart';
+import '../../../../core/widgets/state_views.dart';
+import '../../../auth/data/services/auth_service.dart';
+import '../../../main/presentation/pages/main_layout.dart';
+import '../../../orders/data/models/detail_pesanan_model.dart';
+import '../../../orders/data/models/pesanan_model.dart';
+import '../../../orders/data/repositories/pesanan_repository.dart';
+import '../../../profile/data/models/user_model.dart';
+import '../../data/models/rekap_harian_model.dart';
+import '../../data/repositories/rekap_harian_repository.dart';
+import '../../data/services/rekap_calculator.dart';
+import '../widgets/kasir_rekap_tab.dart';
+⋮----
+class KasirLayout extends StatefulWidget {
+const KasirLayout({super.key});
+⋮----
+State<KasirLayout> createState() => _KasirLayoutState();
+⋮----
+class _KasirLayoutState extends State<KasirLayout> with WidgetsBindingObserver {
+final AuthService _authService = AuthService();
+final PesananRepository _pesananRepository = PesananRepository();
+final RekapHarianRepository _rekapRepository = RekapHarianRepository();
+final TextEditingController _rekapNoteController = TextEditingController();
+final TextEditingController _trackingSearchController = TextEditingController();
+⋮----
+RealtimeChannel? _pesananChannel;
+⋮----
+int _currentIndex = 0;
+bool _isLoading = true;
+bool _isSilentRefreshing = false;
+bool _isUpdatingOrder = false;
+bool _isSigningOut = false;
+bool _isLoadingRekap = false;
+bool _isSubmittingRekap = false;
+String? _errorMessage;
+String? _rekapError;
+⋮----
+UserModel? _kasirProfile;
+List<PesananModel> _orders = const [];
+DateTime _selectedRekapDate =
+RekapCalculator.normalizeLocalDate(DateTime.now());
+RekapHarianModel? _submittedRekap;
+⋮----
+DateTime? _trackingSelectedDate =
+RekapCalculator.normalizeLocalDate(DateTime.now());
+String _trackingStatusFilter = 'semua';
+⋮----
+static const List<String> _tabTitles = [
+⋮----
+static const List<IconData> _tabIcons = [
+⋮----
+void initState() {
+⋮----
+void dispose() {
+⋮----
+void didChangeAppLifecycleState(AppLifecycleState state) {
+⋮----
+void _subscribePesananRealtime() {
+⋮----
+Future<void> _loadKasirData({bool silent = false}) async {
+⋮----
+// Keep existing data intact on silent refresh failure.
+⋮----
+Future<void> _loadSubmittedRekapForSelectedDate({bool syncNote = true}) async {
+⋮----
+Future<void> _pickRekapDate() async {
+⋮----
+Future<void> _confirmAndSubmitRekap() async {
+⋮----
+Future<void> _handleSignOut() async {
+⋮----
+String? get _currentUserId => SupabaseService.client.auth.currentUser?.id;
+⋮----
+Future<void> _confirmAndUpdateOrderStatus({
+⋮----
+void _showSnackBar(String message, {bool isError = false}) {
+⋮----
+String _statusLabel(String status) {
+⋮----
+Color _statusColor(String status) {
+⋮----
+String get _kasirName {
+⋮----
+String get _kasirEmail {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+Widget _buildIncomingNavIcon({
+⋮----
+Widget _buildIncomingOrdersTab() {
+⋮----
+void _resetTrackingFilters() {
+⋮----
+Future<void> _pickTrackingDate() async {
+⋮----
+Widget _buildTrackingTab() {
+⋮----
+Widget _buildTrackingFilterHeader({
+⋮----
+Widget _buildCompactOrderCard(PesananModel order) {
+⋮----
+Widget _buildTrackingStatusBadge(String status) {
+⋮----
+String _formatOrderTime(DateTime tglPesanan) {
+⋮----
+String _formatItemSummary(List<DetailPesananModel> items) {
+⋮----
+void _showTrackingOrderDetailSheet(PesananModel order) {
+⋮----
+Widget _buildSheetFooter(PesananModel order, BuildContext sheetContext) {
+⋮----
+Widget _buildDetailRow({required String label, required String value}) {
+⋮----
+Widget _buildSummaryRow({
+⋮----
+Widget _buildOrderCard({
+⋮----
+class _FilterChipButton extends StatelessWidget {
+final String label;
+final bool selected;
+final VoidCallback onTap;
+⋮----
+const _FilterChipButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+⋮----
+Widget build(BuildContext context) {
+</file>
+
+<file path="lib/features/orders/presentation/pages/orders_page.dart">
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/state_views.dart';
+import '../../../auth/presentation/pages/login_page.dart';
+import '../../../catalog/data/models/ulasan_model.dart';
+import '../../../catalog/data/repositories/ulasan_repository.dart';
+import '../../../catalog/presentation/widgets/review_form_sheet.dart';
+import '../../data/models/detail_pesanan_model.dart';
+import '../../data/models/pesanan_model.dart';
+import '../../data/repositories/pesanan_repository.dart';
+import 'payment_page.dart';
+⋮----
+enum _OrderFilter { all, unpaid, ongoing, completed, cancelled }
+⋮----
+class OrdersPage extends StatefulWidget {
+final VoidCallback? onExploreCatalog;
+⋮----
+const OrdersPage({
+    super.key,
+    this.onExploreCatalog,
+  });
+⋮----
+State<OrdersPage> createState() => _OrdersPageState();
+⋮----
+class _OrdersPageState extends State<OrdersPage> {
+final PesananRepository _pesananRepository = PesananRepository();
+final UlasanRepository _ulasanRepository = UlasanRepository();
+⋮----
+StreamSubscription<AuthState>? _authSubscription;
+User? _currentUser;
+bool _isLoading = false;
+bool _isUpdatingOrder = false;
+String? _errorMessage;
+List<PesananModel> _orders = const [];
+Map<int, UlasanModel> _userReviewsByProduct = const {};
+_OrderFilter _selectedFilter = _OrderFilter.all;
+⋮----
+void initState() {
+⋮----
+void _onOrdersVersionChanged() {
+⋮----
+void dispose() {
+⋮----
+Future<void> _loadOrders() async {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+bool _matchesFilter(PesananModel order, _OrderFilter filter) {
+⋮----
+Widget _buildAuthenticatedBody() {
+⋮----
+Future<void> _openPaymentPage(PesananModel order) async {
+⋮----
+Future<void> _openReviewSheet(
+⋮----
+Future<void> _confirmReceiveOrder(PesananModel order) async {
+⋮----
+Future<void> _confirmDeleteOrder(PesananModel order) async {
+⋮----
+Future<bool?> _showConfirmDialog({
+⋮----
+void _showSnackBar(String message, {bool isError = false}) {
+⋮----
+class _OrderCard extends StatelessWidget {
+final PesananModel order;
+final bool isBusy;
+final Map<int, UlasanModel> userReviewsByProduct;
+final VoidCallback? onOpenPayment;
+final VoidCallback onConfirmReceived;
+final VoidCallback onDelete;
+⋮----
+onReviewProduct;
+⋮----
+const _OrderCard({
+    required this.order,
+    required this.isBusy,
+    required this.userReviewsByProduct,
+    this.onOpenPayment,
+    required this.onConfirmReceived,
+    required this.onDelete,
+    required this.onReviewProduct,
+  });
+⋮----
+({String label, Color color}) _statusMeta(String status) {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+class _OrderFilterChip extends StatelessWidget {
+final String label;
+final bool selected;
+final VoidCallback onTap;
+⋮----
+const _OrderFilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+⋮----
+Widget build(BuildContext context) {
+</file>
+
+<file path="lib/features/orders/presentation/pages/payment_page.dart">
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../main/presentation/pages/main_layout.dart';
+import '../../data/models/pesanan_model.dart';
+import '../../data/repositories/pesanan_repository.dart';
+import '../widgets/payment_success_dialog.dart';
+⋮----
+class PaymentPage extends StatefulWidget {
+final PesananModel order;
+⋮----
+const PaymentPage({
+    super.key,
+    required this.order,
+  });
+⋮----
+State<PaymentPage> createState() => _PaymentPageState();
+⋮----
+class _PaymentPageState extends State<PaymentPage> {
+final PesananRepository _pesananRepository = PesananRepository();
+bool _isConfirming = false;
+⋮----
+bool get _isQris {
+⋮----
+Future<void> _copyCode(String code) async {
+⋮----
+Future<void> _confirmPayment() async {
+⋮----
+void _showSnackBar(String message, {bool isError = false}) {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+Widget _buildQrisSection(String referenceCode) {
+⋮----
+Widget _buildTransferSection(String method, String accountNumber) {
+⋮----
+class _PaymentInfoRow extends StatelessWidget {
+final String label;
+final String value;
+final Color? valueColor;
+⋮----
+const _PaymentInfoRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+⋮----
+Widget build(BuildContext context) {
+</file>
+
+<file path="lib/features/profile/presentation/pages/alamat_list_page.dart">
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/state_views.dart';
+import '../../data/models/alamat_user_model.dart';
+import '../../data/repositories/alamat_user_repository.dart';
+import '../widgets/alamat_form_sheet.dart';
+⋮----
+class AlamatListPage extends StatefulWidget {
+const AlamatListPage({super.key});
+⋮----
+State<AlamatListPage> createState() => _AlamatListPageState();
+⋮----
+class _AlamatListPageState extends State<AlamatListPage> {
+final AlamatUserRepository _alamatRepository = AlamatUserRepository();
+⋮----
+bool _isLoading = true;
+bool _isMutating = false;
+String? _errorMessage;
+List<AlamatUserModel> _addresses = const [];
+⋮----
+void initState() {
+⋮----
+Future<void> _loadAddresses() async {
+⋮----
+void _showSnackBar(String message, {bool isError = false}) {
+⋮----
+Future<void> _openForm({AlamatUserModel? initialAddress}) async {
+⋮----
+Future<void> _setPrimary(AlamatUserModel address) async {
+⋮----
+Future<void> _confirmDelete(AlamatUserModel address) async {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+Widget _buildBody() {
+⋮----
+Widget _buildAddressCard(AlamatUserModel address) {
+</file>
+
+<file path="lib/features/profile/presentation/pages/profile_page.dart">
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../../core/services/supabase_service.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/utils/formatters.dart';
+import '../../../../core/widgets/state_views.dart';
+import '../../../auth/presentation/pages/login_page.dart';
+import '../../../main/presentation/pages/main_layout.dart';
+import '../../../wishlist/data/wishlist_service.dart';
+import '../../../wishlist/presentation/pages/wishlist_page.dart';
+import '../../data/models/alamat_user_model.dart';
+import '../../data/models/user_model.dart';
+import '../../data/repositories/alamat_user_repository.dart';
+import '../../data/repositories/user_repository.dart';
+import 'alamat_list_page.dart';
+⋮----
+class ProfilePage extends StatefulWidget {
+const ProfilePage({super.key});
+⋮----
+State<ProfilePage> createState() => _ProfilePageState();
+⋮----
+class _ProfilePageState extends State<ProfilePage> {
+final UserRepository _userRepository = UserRepository();
+final AlamatUserRepository _alamatRepository = AlamatUserRepository();
+⋮----
+bool _isLoading = true;
+bool _isSigningOut = false;
+bool _isUpdatingName = false;
+UserModel? _profile;
+List<AlamatUserModel> _addresses = const [];
+String? _errorMessage;
+⋮----
+void initState() {
+⋮----
+UserModel? _buildFallbackProfile() {
+⋮----
+Future<void> _loadProfile() async {
+⋮----
+Future<void> _reloadAddresses() async {
+⋮----
+Future<void> _openAlamatList() async {
+⋮----
+Future<void> _showEditNameDialog() async {
+⋮----
+Future<void> _handleSignOut() async {
+⋮----
+Widget build(BuildContext context) {
+⋮----
+Widget _buildBody() {
+⋮----
+// Header Card
+⋮----
+// Account Details Card
+⋮----
+// Favorit / Wishlist Card
+⋮----
+// Alamat Pengiriman Card
+⋮----
+// Keluar Button
+⋮----
+Widget _buildWishlistCard() {
+⋮----
+Widget _buildAlamatCard() {
+⋮----
+Widget _buildInfoRow({
+</file>
+
 <file path="lib/features/promo/presentation/pages/promo_page.dart">
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -2571,6 +3396,8 @@ Widget build(BuildContext context) {
 </file>
 
 <file path="lib/main.dart">
+import 'dart:ui';
+⋮----
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'core/services/supabase_service.dart';
@@ -2583,6 +3410,11 @@ import 'features/main/presentation/pages/main_layout.dart';
 import 'features/wishlist/data/wishlist_service.dart';
 ⋮----
 void main() async {
+⋮----
+class AppScrollBehavior extends MaterialScrollBehavior {
+const AppScrollBehavior();
+⋮----
+Set<PointerDeviceKind> get dragDevices => {
 ⋮----
 class MyApp extends StatelessWidget {
 const MyApp({super.key});

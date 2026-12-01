@@ -3,8 +3,11 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/services/supabase_service.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../data/repositories/recovery_pin_repository.dart';
 import '../../data/services/auth_service.dart';
 import '../role_router.dart';
+import '../widgets/forgot_password_sheet.dart';
+import '../widgets/recovery_pin_sheet.dart';
 import 'register_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -19,6 +22,7 @@ class _LoginPageState extends State<LoginPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final AuthService _authService = AuthService();
+  final RecoveryPinRepository _recoveryPinRepository = RecoveryPinRepository();
   bool _obscurePassword = true;
   bool _isLoading = false;
 
@@ -78,7 +82,31 @@ class _LoginPageState extends State<LoginPage> {
         return;
       }
 
-      _showSnackBar(loginMessageForUser(profile));
+      var pinSaved = false;
+      if (profile?.normalizedRole == 'customer') {
+        var hasPin = true;
+        try {
+          hasPin = await _recoveryPinRepository.hasRecoveryPin();
+        } catch (_) {
+          hasPin = true;
+        }
+        if (!mounted) return;
+        if (!hasPin) {
+          final result = await showRecoveryPinSheet(
+            context,
+            hasExistingPin: false,
+            isOptionalPrompt: true,
+          );
+          if (!mounted) return;
+          pinSaved = result == true;
+        }
+      }
+
+      _showSnackBar(
+        pinSaved
+            ? 'PIN Pemulihan berhasil disimpan. Selamat berbelanja!'
+            : loginMessageForUser(profile),
+      );
 
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute(
@@ -126,6 +154,19 @@ class _LoginPageState extends State<LoginPage> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  Future<void> _openForgotPasswordSheet() async {
+    final changed = await showForgotPasswordSheet(
+      context,
+      initialEmail: _emailController.text,
+    );
+    if (changed == true && mounted) {
+      _passwordController.clear();
+      _showSnackBar(
+        'Kata sandi berhasil diubah. Silakan masuk dengan sandi baru.',
+      );
     }
   }
 
@@ -379,7 +420,7 @@ class _LoginPageState extends State<LoginPage> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: _isLoading ? null : () {},
+                        onPressed: _isLoading ? null : _openForgotPasswordSheet,
                         style: TextButton.styleFrom(
                           padding: EdgeInsets.zero,
                           minimumSize: Size.zero,
